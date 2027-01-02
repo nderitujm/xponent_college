@@ -31,19 +31,79 @@ if ($requested_course_id && $requested_course_id > 0) {
     }
 }
 
+// Retrieve validation errors and previously entered values
+$admission_errors = $_SESSION['admission_errors'] ?? [];
+$admission_old = $_SESSION['admission_old'] ?? [];
+
+if (!is_array($admission_errors)) {
+    $admission_errors = [];
+}
+
+if (!is_array($admission_old)) {
+    $admission_old = [];
+}
+
+// Remove them from the session after retrieving
+unset(
+    $_SESSION['admission_errors'],
+    $_SESSION['admission_old']
+);
+
+// Secure output helper
+function e($value)
+{
+    return htmlspecialchars(
+        (string)($value ?? ''),
+        ENT_QUOTES,
+        'UTF-8'
+    );
+}
+
+// Retrieve an old form value
+function old($field, $default = '')
+{
+    global $admission_old;
+
+    return $admission_old[$field] ?? $default;
+}
+
+// Retrieve a field-specific error
+function fieldError($field)
+{
+    global $admission_errors;
+
+    $error = $admission_errors[$field] ?? '';
+
+    if (is_array($error)) {
+        $error = implode(' ', $error);
+    }
+
+    return (string)$error;
+}
+
 // Generate CSRF token
 if (empty($_SESSION['csrf_token'])) {
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
 }
 
-// Secure output helper
-function e($value) {
-    return htmlspecialchars(
-        (string)$value,
-        ENT_QUOTES,
-        'UTF-8'
-    );
+// Restore selected course from previous submission if available
+$oldCourseId = filter_var(
+    old('course_id', $selected_course_id),
+    FILTER_VALIDATE_INT
+);
+
+if ($oldCourseId) {
+    foreach ($courses as $course) {
+        if ((int)$course['id'] === (int)$oldCourseId) {
+            $selected_course_id = (int)$oldCourseId;
+            break;
+        }
+    }
 }
+
+// Restore education pathway
+$selectedPathway = old('education_pathway', '');
+
 ?>
 
 <!DOCTYPE html>
@@ -208,6 +268,63 @@ function e($value) {
             font: inherit;
         }
 
+        /* Document validation messages */
+
+        .document-error {
+            display: block;
+            color: #c0392b;
+            font-size: 12px;
+            font-weight: 600;
+            line-height: 1.5;
+            margin-top: 2px;
+        }
+
+        .document-success {
+            display: block;
+            color: #16803c;
+            font-size: 12px;
+            font-weight: 600;
+            line-height: 1.5;
+            margin-top: 2px;
+        }
+
+        .document-group input.file-invalid {
+            border: 1px solid #c0392b;
+            background: #fff8f8;
+        }
+
+        .document-group input.file-valid {
+            border: 1px solid #16803c;
+            background: #f7fff9;
+        }
+
+        .document-error:empty,
+        .document-success:empty {
+            display: none;
+        }
+
+        /* General field validation messages */
+
+        .field-error {
+            display: block;
+            color: #c0392b;
+            font-size: 12px;
+            font-weight: 600;
+            line-height: 1.5;
+            margin-top: 2px;
+        }
+
+        .field-error:empty {
+            display: none;
+        }
+
+        .form-group input.field-invalid,
+        .form-group select.field-invalid,
+        .form-group textarea.field-invalid {
+            border: 1px solid #c0392b;
+            background: #fff8f8;
+        }
+
         @media(max-width:600px) {
 
             .application-form,
@@ -296,6 +413,7 @@ function e($value) {
             action="submit.php"
             method="POST"
             enctype="multipart/form-data"
+            novalidate
         >
 
             <input
@@ -317,8 +435,14 @@ function e($value) {
                     name="applicant_name"
                     maxlength="150"
                     autocomplete="name"
+                    value="<?= e(old('applicant_name')) ?>"
                     required
+                    class="<?= fieldError('applicant_name') !== '' ? 'field-invalid' : '' ?>"
                 >
+
+                <span class="field-error">
+                    <?= e(fieldError('applicant_name')) ?>
+                </span>
 
             </div>
 
@@ -335,8 +459,14 @@ function e($value) {
                     name="email"
                     maxlength="150"
                     autocomplete="email"
+                    value="<?= e(old('email')) ?>"
                     required
+                    class="<?= fieldError('email') !== '' ? 'field-invalid' : '' ?>"
                 >
+
+                <span class="field-error">
+                    <?= e(fieldError('email')) ?>
+                </span>
 
             </div>
 
@@ -353,8 +483,14 @@ function e($value) {
                     name="phone"
                     maxlength="30"
                     autocomplete="tel"
+                    value="<?= e(old('phone')) ?>"
                     required
+                    class="<?= fieldError('phone') !== '' ? 'field-invalid' : '' ?>"
                 >
+
+                <span class="field-error">
+                    <?= e(fieldError('phone')) ?>
+                </span>
 
             </div>
 
@@ -372,7 +508,13 @@ function e($value) {
                     maxlength="50"
                     autocomplete="off"
                     placeholder="Enter your National ID number if available"
+                    value="<?= e(old('national_id')) ?>"
+                    class="<?= fieldError('national_id') !== '' ? 'field-invalid' : '' ?>"
                 >
+
+                <span class="field-error">
+                    <?= e(fieldError('national_id')) ?>
+                </span>
 
                 <small>
                     If you are applying using a birth certificate,
@@ -388,21 +530,39 @@ function e($value) {
 
                 <label for="gender">Gender</label>
 
-                <select id="gender" name="gender">
+                <select
+                    id="gender"
+                    name="gender"
+                    class="<?= fieldError('gender') !== '' ? 'field-invalid' : '' ?>"
+                >
 
                     <option value="">Select gender</option>
 
-                    <option value="Male">Male</option>
+                    <?php
+                    $genders = [
+                        'Male',
+                        'Female',
+                        'Other',
+                        'Prefer not to say'
+                    ];
+                    ?>
 
-                    <option value="Female">Female</option>
+                    <?php foreach ($genders as $gender): ?>
 
-                    <option value="Other">Other</option>
+                        <option
+                            value="<?= e($gender) ?>"
+                            <?= old('gender') === $gender ? 'selected' : '' ?>
+                        >
+                            <?= e($gender) ?>
+                        </option>
 
-                    <option value="Prefer not to say">
-                        Prefer not to say
-                    </option>
+                    <?php endforeach; ?>
 
                 </select>
+
+                <span class="field-error">
+                    <?= e(fieldError('gender')) ?>
+                </span>
 
             </div>
 
@@ -417,7 +577,13 @@ function e($value) {
                     type="date"
                     id="date_of_birth"
                     name="date_of_birth"
+                    value="<?= e(old('date_of_birth')) ?>"
+                    class="<?= fieldError('date_of_birth') !== '' ? 'field-invalid' : '' ?>"
                 >
+
+                <span class="field-error">
+                    <?= e(fieldError('date_of_birth')) ?>
+                </span>
 
             </div>
 
@@ -434,6 +600,7 @@ function e($value) {
                     id="course_id"
                     name="course_id"
                     required
+                    class="<?= fieldError('course_id') !== '' ? 'field-invalid' : '' ?>"
                 >
 
                     <option value="">Choose a programme</option>
@@ -455,6 +622,10 @@ function e($value) {
 
                 </select>
 
+                <span class="field-error">
+                    <?= e(fieldError('course_id')) ?>
+                </span>
+
             </div>
 
 
@@ -464,17 +635,34 @@ function e($value) {
 
                 <label for="intake">Preferred intake</label>
 
-                <select id="intake" name="intake">
+                <select
+                    id="intake"
+                    name="intake"
+                    class="<?= fieldError('intake') !== '' ? 'field-invalid' : '' ?>"
+                >
 
                     <option value="">Select intake</option>
 
-                    <option value="January">January</option>
+                    <?php
+                    $intakes = ['January', 'May', 'September'];
+                    ?>
 
-                    <option value="May">May</option>
+                    <?php foreach ($intakes as $intake): ?>
 
-                    <option value="September">September</option>
+                        <option
+                            value="<?= e($intake) ?>"
+                            <?= old('intake') === $intake ? 'selected' : '' ?>
+                        >
+                            <?= e($intake) ?>
+                        </option>
+
+                    <?php endforeach; ?>
 
                 </select>
+
+                <span class="field-error">
+                    <?= e(fieldError('intake')) ?>
+                </span>
 
             </div>
 
@@ -493,7 +681,13 @@ function e($value) {
                     name="previous_education"
                     maxlength="200"
                     placeholder="e.g. KCSE, Certificate, Diploma"
+                    value="<?= e(old('previous_education')) ?>"
+                    class="<?= fieldError('previous_education') !== '' ? 'field-invalid' : '' ?>"
                 >
+
+                <span class="field-error">
+                    <?= e(fieldError('previous_education')) ?>
+                </span>
 
             </div>
 
@@ -510,25 +704,39 @@ function e($value) {
                     id="education_pathway"
                     name="education_pathway"
                     required
+                    class="<?= fieldError('education_pathway') !== '' ? 'field-invalid' : '' ?>"
                 >
 
                     <option value="">
                         Select your education pathway
                     </option>
 
-                    <option value="8-4-4">
+                    <option
+                        value="8-4-4"
+                        <?= $selectedPathway === '8-4-4' ? 'selected' : '' ?>
+                    >
                         8-4-4 System (KCPE / KCSE)
                     </option>
 
-                    <option value="CBC">
+                    <option
+                        value="CBC"
+                        <?= $selectedPathway === 'CBC' ? 'selected' : '' ?>
+                    >
                         Competency-Based Curriculum (CBC)
                     </option>
 
-                    <option value="Other">
+                    <option
+                        value="Other"
+                        <?= $selectedPathway === 'Other' ? 'selected' : '' ?>
+                    >
                         Other qualifications
                     </option>
 
                 </select>
+
+                <span class="field-error">
+                    <?= e(fieldError('education_pathway')) ?>
+                </span>
 
                 <small>
                     Select the education system under which you completed
@@ -575,12 +783,22 @@ function e($value) {
                             name="identity_document"
                             accept=".pdf,.jpg,.jpeg,.png"
                             required
+                            data-document-name="National ID or Birth Certificate"
                         >
 
                         <small>
                             Upload either your National ID card or
                             birth certificate.
                         </small>
+
+                        <span class="document-error">
+                            <?= e(fieldError('identity_document')) ?>
+                        </span>
+
+                        <span
+                            class="document-success"
+                            aria-live="polite"
+                        ></span>
 
                     </div>
 
@@ -600,11 +818,21 @@ function e($value) {
                             name="kcpe_document"
                             accept=".pdf,.jpg,.jpeg,.png"
                             required
+                            data-document-name="KCPE Certificate or Result Slip"
                         >
 
                         <small>
                             Upload your KCPE certificate or result slip.
                         </small>
+
+                        <span class="document-error">
+                            <?= e(fieldError('kcpe_document')) ?>
+                        </span>
+
+                        <span
+                            class="document-success"
+                            aria-live="polite"
+                        ></span>
 
                     </div>
 
@@ -625,11 +853,21 @@ function e($value) {
                             id="kcse_document"
                             name="kcse_document"
                             accept=".pdf,.jpg,.jpeg,.png"
+                            data-document-name="KCSE Certificate or Result Slip"
                         >
 
                         <small>
                             Upload if you sat for KCSE.
                         </small>
+
+                        <span class="document-error">
+                            <?= e(fieldError('kcse_document')) ?>
+                        </span>
+
+                        <span
+                            class="document-success"
+                            aria-live="polite"
+                        ></span>
 
                     </div>
 
@@ -666,12 +904,19 @@ function e($value) {
                                 id="kpsea_document"
                                 name="kpsea_document"
                                 accept=".pdf,.jpg,.jpeg,.png"
+                                data-document-name="KPSEA Assessment Document"
                             >
 
                             <small>
                                 Kenya Primary School Education Assessment
                                 document, where applicable.
                             </small>
+
+                            <span class="document-error">
+                                <?= e(fieldError('kpsea_document')) ?>
+                            </span>
+
+                            <span class="document-success" aria-live="polite"></span>
 
                         </div>
 
@@ -689,12 +934,19 @@ function e($value) {
                                 id="kjsea_document"
                                 name="kjsea_document"
                                 accept=".pdf,.jpg,.jpeg,.png"
+                                data-document-name="KJSEA Assessment Document"
                             >
 
                             <small>
                                 Kenya Junior School Education Assessment
                                 document, where applicable.
                             </small>
+
+                            <span class="document-error">
+                                <?= e(fieldError('kjsea_document')) ?>
+                            </span>
+
+                            <span class="document-success" aria-live="polite"></span>
 
                         </div>
 
@@ -712,12 +964,19 @@ function e($value) {
                                 id="kcbe_document"
                                 name="kcbe_document"
                                 accept=".pdf,.jpg,.jpeg,.png"
+                                data-document-name="KCBE Assessment Document"
                             >
 
                             <small>
                                 Upload the relevant official document
                                 if applicable to your pathway.
                             </small>
+
+                            <span class="document-error">
+                                <?= e(fieldError('kcbe_document')) ?>
+                            </span>
+
+                            <span class="document-success" aria-live="polite"></span>
 
                         </div>
 
@@ -735,11 +994,18 @@ function e($value) {
                                 id="kilea_document"
                                 name="kilea_document"
                                 accept=".pdf,.jpg,.jpeg,.png"
+                                data-document-name="KILEA Assessment Document"
                             >
 
                             <small>
                                 Upload where applicable.
                             </small>
+
+                            <span class="document-error">
+                                <?= e(fieldError('kilea_document')) ?>
+                            </span>
+
+                            <span class="document-success" aria-live="polite"></span>
 
                         </div>
 
@@ -757,11 +1023,18 @@ function e($value) {
                                 id="kplea_document"
                                 name="kplea_document"
                                 accept=".pdf,.jpg,.jpeg,.png"
+                                data-document-name="KPLEA Assessment Document"
                             >
 
                             <small>
                                 Upload where applicable.
                             </small>
+
+                            <span class="document-error">
+                                <?= e(fieldError('kplea_document')) ?>
+                            </span>
+
+                            <span class="document-success" aria-live="polite"></span>
 
                         </div>
 
@@ -799,13 +1072,19 @@ function e($value) {
                                 id="other_education_document"
                                 name="other_education_document"
                                 accept=".pdf,.jpg,.jpeg,.png"
-                                disabled
+                                data-document-name="Other Qualification Document"
                             >
 
                             <small>
-                                This additional document field will be
-                                enabled when the upload handler supports it.
+                                Upload your relevant certificate,
+                                result slip or qualification document.
                             </small>
+
+                            <span class="document-error">
+                                <?= e(fieldError('other_education_document')) ?>
+                            </span>
+
+                            <span class="document-success" aria-live="polite"></span>
 
                         </div>
 
@@ -859,6 +1138,7 @@ document.addEventListener('DOMContentLoaded', function () {
         '.pathway-documents[data-pathway]'
     );
 
+    // Show and hide the relevant education document sections
     function updateEducationDocuments() {
 
         const selectedPathway = pathwaySelect.value;
@@ -878,6 +1158,27 @@ document.addEventListener('DOMContentLoaded', function () {
 
                 if (!matches) {
                     input.value = '';
+
+                    input.classList.remove(
+                        'file-invalid',
+                        'file-valid'
+                    );
+
+                    const error = input.parentElement.querySelector(
+                        '.document-error'
+                    );
+
+                    const success = input.parentElement.querySelector(
+                        '.document-success'
+                    );
+
+                    if (error) {
+                        error.textContent = '';
+                    }
+
+                    if (success) {
+                        success.textContent = '';
+                    }
                 }
 
             });
@@ -889,6 +1190,135 @@ document.addEventListener('DOMContentLoaded', function () {
     pathwaySelect.addEventListener('change', updateEducationDocuments);
 
     updateEducationDocuments();
+
+
+    // Validate selected files immediately
+    const fileInputs = document.querySelectorAll(
+        'input[type="file"][data-document-name]'
+    );
+
+    const allowedExtensions = [
+        'pdf',
+        'jpg',
+        'jpeg',
+        'png'
+    ];
+
+    const maximumFileSize = 5 * 1024 * 1024;
+
+    fileInputs.forEach(function (input) {
+
+        input.addEventListener('change', function () {
+
+            const file = input.files[0];
+
+            const error = input.parentElement.querySelector(
+                '.document-error'
+            );
+
+            const success = input.parentElement.querySelector(
+                '.document-success'
+            );
+
+            input.classList.remove(
+                'file-invalid',
+                'file-valid'
+            );
+
+            if (error) {
+                error.textContent = '';
+            }
+
+            if (success) {
+                success.textContent = '';
+            }
+
+            if (!file) {
+                return;
+            }
+
+            const fileName = file.name;
+
+            const extension = fileName
+                .split('.')
+                .pop()
+                .toLowerCase();
+
+            // Check file extension
+            if (!allowedExtensions.includes(extension)) {
+
+                input.value = '';
+
+                input.classList.add('file-invalid');
+
+                if (error) {
+                    error.textContent =
+                        'Invalid file format. Please upload PDF, JPG, JPEG or PNG.';
+                }
+
+                return;
+            }
+
+            // Check file size
+            if (file.size > maximumFileSize) {
+
+                input.value = '';
+
+                input.classList.add('file-invalid');
+
+                if (error) {
+                    error.textContent =
+                        'File is too large. The maximum allowed size is 5MB.';
+                }
+
+                return;
+            }
+
+            // Client-side checks passed
+            input.classList.add('file-valid');
+
+            if (success) {
+                success.textContent =
+                    'File selected successfully. Format and size are acceptable.';
+            }
+
+        });
+
+    });
+
+
+    // Highlight general fields that have server-side errors
+    document.querySelectorAll(
+        '.form-group input.field-invalid, ' +
+        '.form-group select.field-invalid, ' +
+        '.form-group textarea.field-invalid'
+    ).forEach(function (field) {
+
+        field.addEventListener('input', function () {
+            field.classList.remove('field-invalid');
+
+            const error = field.parentElement.querySelector(
+                '.field-error'
+            );
+
+            if (error) {
+                error.textContent = '';
+            }
+        });
+
+        field.addEventListener('change', function () {
+            field.classList.remove('field-invalid');
+
+            const error = field.parentElement.querySelector(
+                '.field-error'
+            );
+
+            if (error) {
+                error.textContent = '';
+            }
+        });
+
+    });
 
 });
 

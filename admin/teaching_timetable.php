@@ -1,4 +1,3 @@
-
 <?php
 require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/../config/database.php';
@@ -91,10 +90,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     !$unitId ||
                     !in_array($day, $days, true) ||
                     !$startTime ||
-                    !$room
+                    !$room ||
+                    !$classGroupKey
                 ) {
                     throw new Exception(
-                        'Please complete all required fields, including the course unit.'
+                        'Please complete all required fields, including the course unit and class group.'
                     );
                 }
 
@@ -236,77 +236,86 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     (string)($selectedUnit['semester'] ?? '')
                 );
 
+                if (!in_array($semester, $semesters, true)) {
+                    throw new Exception(
+                        'The selected course unit does not have a valid semester or term.'
+                    );
+                }
+
                 /*
                 |--------------------------------------------------------------------------
                 | VERIFY SELECTED CLASS GROUP
                 |--------------------------------------------------------------------------
                 */
 
-                if ($classGroupKey !== '') {
+                $groupParts = explode('|', $classGroupKey, 3);
 
-                    $groupParts = explode('|', $classGroupKey, 3);
-
-                    if (count($groupParts) !== 3) {
-                        throw new Exception('Please select a valid class group.');
-                    }
-
-                    [
-                        $groupYear,
-                        $groupIntake,
-                        $groupSemester
-                    ] = $groupParts;
-
-                    if ($groupSemester !== $semester) {
-                        throw new Exception(
-                            'The selected class group does not match the selected course unit semester.'
-                        );
-                    }
-
-                    $groupStmt = $pdo->prepare("
-                        SELECT
-                            c.course_name,
-                            e.academic_year,
-                            e.intake_month,
-                            e.semester,
-                            COUNT(*) AS student_count
-                        FROM enrolments e
-                        INNER JOIN courses c
-                            ON c.id = e.course_id
-                        WHERE e.course_id = ?
-                          AND e.academic_year = ?
-                          AND e.intake_month = ?
-                          AND e.semester = ?
-                          AND e.enrolment_status = 'active'
-                        GROUP BY
-                            c.course_name,
-                            e.academic_year,
-                            e.intake_month,
-                            e.semester
-                        LIMIT 1
-                    ");
-
-                    $groupStmt->execute([
-                        $assignment['course_id'],
-                        $groupYear,
-                        $groupIntake,
-                        $groupSemester
-                    ]);
-
-                    $selectedGroup = $groupStmt->fetch(PDO::FETCH_ASSOC);
-
-                    if (!$selectedGroup) {
-                        throw new Exception(
-                            'The selected class group is no longer available.'
-                        );
-                    }
-
-                    $academicYear = (string)$selectedGroup['academic_year'];
-
-                    $classGroup = $selectedGroup['course_name']
-                        . ' - ' . $selectedGroup['intake_month']
-                        . ' Intake - ' . $selectedGroup['academic_year']
-                        . ' - ' . $selectedGroup['semester'];
+                if (count($groupParts) !== 3) {
+                    throw new Exception('Please select a valid class group.');
                 }
+
+                [
+                    $groupYear,
+                    $groupIntake,
+                    $groupSemester
+                ] = $groupParts;
+
+                if ($groupSemester !== $semester) {
+                    throw new Exception(
+                        'The selected class group does not match the selected course unit semester.'
+                    );
+                }
+
+                $groupStmt = $pdo->prepare("
+                    SELECT
+                        c.course_name,
+                        e.academic_year,
+                        e.intake_month,
+                        e.semester,
+                        COUNT(*) AS student_count
+                    FROM enrolments e
+                    INNER JOIN courses c
+                        ON c.id = e.course_id
+                    WHERE e.course_id = ?
+                      AND e.academic_year = ?
+                      AND e.intake_month = ?
+                      AND e.semester = ?
+                      AND e.enrolment_status = 'active'
+                    GROUP BY
+                        c.course_name,
+                        e.academic_year,
+                        e.intake_month,
+                        e.semester
+                    LIMIT 1
+                ");
+
+                $groupStmt->execute([
+                    $assignment['course_id'],
+                    $groupYear,
+                    $groupIntake,
+                    $groupSemester
+                ]);
+
+                $selectedGroup = $groupStmt->fetch(PDO::FETCH_ASSOC);
+
+                if (!$selectedGroup) {
+                    throw new Exception(
+                        'The selected class group is no longer available.'
+                    );
+                }
+
+                /*
+                 * IMPORTANT:
+                 * The academic year comes from the enrolments table.
+                 * It is not obtained using date('Y').
+                 */
+
+                $academicYear = (string)$selectedGroup['academic_year'];
+
+                $classGroup = $selectedGroup['course_name']
+                    . ' - ' . $selectedGroup['intake_month']
+                    . ' Intake - ' . $selectedGroup['academic_year']
+                    . ' - ' . $selectedGroup['semester'];
 
                 /*
                 |--------------------------------------------------------------------------
@@ -360,12 +369,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 |--------------------------------------------------------------------------
                 | PREVENT DUPLICATE ACTIVE UNIT TIMETABLES
                 |--------------------------------------------------------------------------
-                |
-                | Each course unit can have only ONE active timetable record.
-                |
-                | When editing, the current timetable record is excluded.
-                | This allows the existing timetable to be updated.
-                |
                 */
 
                 $scheduledUnitSql = "
@@ -384,13 +387,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 $scheduledUnitSql .= " LIMIT 1";
 
-                $scheduledUnitStmt = $pdo->prepare(
-                    $scheduledUnitSql
-                );
+                $scheduledUnitStmt = $pdo->prepare($scheduledUnitSql);
 
-                $scheduledUnitStmt->execute(
-                    $scheduledUnitParams
-                );
+                $scheduledUnitStmt->execute($scheduledUnitParams);
 
                 if ($scheduledUnitStmt->fetch()) {
                     throw new Exception(
@@ -430,8 +429,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 $conflictParams = [
                     $day,
-                    $academicYear ?: null,
-                    $semester ?: null,
+                    $academicYear,
+                    $semester,
                     $endTime,
                     $startTime,
                     $assignment['staff_id'],
@@ -498,9 +497,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $startTime,
                         $endTime,
                         $room,
-                        $classGroup ?: null,
-                        $academicYear ?: null,
-                        $semester ?: null,
+                        $classGroup,
+                        $academicYear,
+                        $semester,
                         $id
                     ]);
 
@@ -536,9 +535,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $startTime,
                         $endTime,
                         $room,
-                        $classGroup ?: null,
-                        $academicYear ?: null,
-                        $semester ?: null,
+                        $classGroup,
+                        $academicYear,
+                        $semester,
                         $adminId
                     ]);
 
@@ -632,10 +631,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 |--------------------------------------------------------------------------
                 | PREVENT REACTIVATING A DUPLICATE UNIT
                 |--------------------------------------------------------------------------
-                |
-                | A cancelled timetable cannot be reactivated if its unit
-                | is already assigned to another active timetable.
-                |
                 */
 
                 if (!empty($record['unit_id'])) {
@@ -692,8 +687,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 $conflictStmt->execute([
                     $record['day_of_week'],
-                    $record['academic_year'] ?: null,
-                    $record['semester'] ?: null,
+                    $record['academic_year'],
+                    $record['semester'],
                     $record['end_time'],
                     $record['start_time'],
                     $record['assignment_id'],
@@ -769,15 +764,6 @@ $assignments = $assignmentStmt->fetchAll(PDO::FETCH_ASSOC);
 |--------------------------------------------------------------------------
 | ACTIVE COURSE UNITS ASSIGNED TO STAFF
 |--------------------------------------------------------------------------
-|
-| Only course units that have NOT been assigned to an active timetable
-| are displayed in the available course unit list.
-|
-| Once a unit is scheduled, it disappears from the available list.
-|
-| Cancelled timetable records do not prevent the unit from becoming
-| available again.
-|
 */
 
 $unitStmt = $pdo->query("
@@ -989,8 +975,23 @@ if (in_array($filterStatus, ['Active', 'Cancelled'], true)) {
     $params[] = $filterStatus;
 }
 
+/*
+ * Sort records by academic year and semester/term first.
+ * Then sort the sessions within each period by day and time.
+ */
+
 $sql .= "
     ORDER BY
+        stt.academic_year DESC,
+        FIELD(
+            stt.semester,
+            'Semester 1',
+            'Semester 2',
+            'Semester 3',
+            'Term 1',
+            'Term 2',
+            'Term 3'
+        ),
         FIELD(
             stt.day_of_week,
             'Monday',
@@ -1009,6 +1010,36 @@ $listStmt = $pdo->prepare($sql);
 $listStmt->execute($params);
 
 $timetables = $listStmt->fetchAll(PDO::FETCH_ASSOC);
+
+/*
+|--------------------------------------------------------------------------
+| GROUP TIMETABLE RECORDS BY SEMESTER / TERM AND ACADEMIC YEAR
+|--------------------------------------------------------------------------
+*/
+
+$groupedTimetables = [];
+
+foreach ($timetables as $record) {
+
+    $year = trim((string)($record['academic_year'] ?? ''));
+    $semester = trim((string)($record['semester'] ?? ''));
+
+    $yearLabel = $year !== '' ? $year : 'Year Not Assigned';
+    $semesterLabel = $semester !== '' ? $semester : 'Period Not Assigned';
+
+    $groupKey = $yearLabel . '|' . $semesterLabel;
+
+    if (!isset($groupedTimetables[$groupKey])) {
+
+        $groupedTimetables[$groupKey] = [
+            'academic_year' => $yearLabel,
+            'semester' => $semesterLabel,
+            'records' => []
+        ];
+    }
+
+    $groupedTimetables[$groupKey]['records'][] = $record;
+}
 
 /*
 |--------------------------------------------------------------------------
@@ -1067,12 +1098,6 @@ foreach ($courseUnits as $unit) {
 |--------------------------------------------------------------------------
 | INCLUDE EXISTING EDIT UNIT
 |--------------------------------------------------------------------------
-|
-| The current timetable unit is added back to the dropdown when editing.
-|
-| This ensures that the unit remains selectable even though it already
-| has an active timetable record.
-|
 */
 
 if (
@@ -1110,9 +1135,7 @@ if (
 
         $alreadyIncluded = false;
 
-        foreach (
-            $groupedUnits[$existingSemester] as $existingUnit
-        ) {
+        foreach ($groupedUnits[$existingSemester] as $existingUnit) {
 
             if (
                 (int)$existingUnit['id'] ===
@@ -1658,6 +1681,23 @@ tbody tr:hover {
     background:#fafbfd;
 }
 
+.period-heading td {
+    background:#10243a;
+    color:#fff;
+    padding:16px 17px;
+    font-size:14px;
+    font-weight:800;
+    letter-spacing:.3px;
+    border-bottom:3px solid var(--gold);
+}
+
+.period-heading .period-count {
+    float:right;
+    color:#f2d78e;
+    font-size:11px;
+    font-weight:600;
+}
+
 .record-number {
     color:var(--muted);
     font-weight:700;
@@ -1809,7 +1849,6 @@ tbody tr:hover {
 }
 
 @media(max-width:1050px) {
-
     .form-grid {
         grid-template-columns:repeat(2,minmax(0,1fr));
     }
@@ -1820,14 +1859,12 @@ tbody tr:hover {
 }
 
 @media(max-width:750px) {
-
     .stats-grid {
         grid-template-columns:1fr 1fr;
     }
 }
 
 @media(max-width:550px) {
-
     .header {
         padding:19px 20px;
     }
@@ -1922,13 +1959,9 @@ tbody tr:hover {
     <div class="breadcrumb">
 
         <a href="dashboard.php">Dashboard</a>
-
         <span>/</span>
-
         <span>Staff Management</span>
-
         <span>/</span>
-
         <span>Teaching Timetable</span>
 
     </div>
@@ -1936,13 +1969,8 @@ tbody tr:hover {
     <div class="page-heading">
 
         <div>
-
             <h1>Teaching Timetable</h1>
-
-            <p>
-                Schedule, monitor and manage staff teaching sessions.
-            </p>
-
+            <p>Schedule, monitor and manage staff teaching sessions.</p>
         </div>
 
         <a href="dashboard.php" class="back-btn">
@@ -1954,11 +1982,8 @@ tbody tr:hover {
     <?php if ($success): ?>
 
         <div class="alert alert-success">
-
             <span class="alert-icon">✓</span>
-
             <span><?= e($success) ?></span>
-
         </div>
 
     <?php endif; ?>
@@ -1966,11 +1991,8 @@ tbody tr:hover {
     <?php if ($error): ?>
 
         <div class="alert alert-error">
-
             <span class="alert-icon">!</span>
-
             <span><?= e($error) ?></span>
-
         </div>
 
     <?php endif; ?>
@@ -1980,36 +2002,27 @@ tbody tr:hover {
     <section class="stats-grid">
 
         <div class="stat-card">
-
             <div class="stat-icon stat-blue">▤</div>
-
             <div>
                 <p>Total Schedules</p>
                 <h3><?= number_format($totalSchedules) ?></h3>
             </div>
-
         </div>
 
         <div class="stat-card">
-
             <div class="stat-icon stat-green">✓</div>
-
             <div>
                 <p>Active Schedules</p>
                 <h3><?= number_format($activeSchedules) ?></h3>
             </div>
-
         </div>
 
         <div class="stat-card">
-
             <div class="stat-icon stat-red">×</div>
-
             <div>
                 <p>Cancelled Schedules</p>
                 <h3><?= number_format($cancelledSchedules) ?></h3>
             </div>
-
         </div>
 
     </section>
@@ -2045,53 +2058,31 @@ tbody tr:hover {
         <?php if (empty($assignments)): ?>
 
             <div class="empty-state">
-
                 <div class="empty-icon">▤</div>
-
                 <strong>No Active Staff Course Assignments</strong>
-
                 <p>
                     Assign courses to staff members before creating teaching timetables.
                 </p>
-
             </div>
 
         <?php elseif (empty($courseUnits) && !$editRecord): ?>
 
             <div class="empty-state">
-
                 <div class="empty-icon">▤</div>
-
                 <strong>All Available Units Have Been Scheduled</strong>
-
                 <p>
                     All currently available course units have active timetable records.
                     Cancel an existing schedule if you want to make its unit available again.
                 </p>
-
             </div>
 
         <?php else: ?>
 
             <form method="POST">
 
-                <input
-                    type="hidden"
-                    name="csrf_token"
-                    value="<?= e($csrfToken) ?>"
-                >
-
-                <input
-                    type="hidden"
-                    name="action"
-                    value="save"
-                >
-
-                <input
-                    type="hidden"
-                    name="id"
-                    value="<?= e($editRecord['id'] ?? '') ?>"
-                >
+                <input type="hidden" name="csrf_token" value="<?= e($csrfToken) ?>">
+                <input type="hidden" name="action" value="save">
+                <input type="hidden" name="id" value="<?= e($editRecord['id'] ?? '') ?>">
 
                 <div class="form-grid">
 
@@ -2102,15 +2093,9 @@ tbody tr:hover {
                             <span class="required">*</span>
                         </label>
 
-                        <select
-                            name="assignment_id"
-                            id="assignment_id"
-                            required
-                        >
+                        <select name="assignment_id" id="assignment_id" required>
 
-                            <option value="">
-                                Select Staff and Course
-                            </option>
+                            <option value="">Select Staff and Course</option>
 
                             <?php foreach ($assignments as $assignment): ?>
 
@@ -2123,13 +2108,9 @@ tbody tr:hover {
                                         $editRecord['assignment_id'] == $assignment['id']
                                     ) ? 'selected' : '' ?>
                                 >
-
                                     <?= e($assignment['full_name']) ?>
-
                                     (<?= e($assignment['staff_number']) ?>)
-
                                     - <?= e($assignment['course_name']) ?>
-
                                 </option>
 
                             <?php endforeach; ?>
@@ -2138,8 +2119,6 @@ tbody tr:hover {
 
                     </div>
 
-                    <!-- GROUPED COURSE UNIT DROPDOWN -->
-
                     <div class="form-group">
 
                         <label for="unit_id">
@@ -2147,15 +2126,9 @@ tbody tr:hover {
                             <span class="required">*</span>
                         </label>
 
-                        <select
-                            name="unit_id"
-                            id="unit_id"
-                            required
-                        >
+                        <select name="unit_id" id="unit_id" required>
 
-                            <option value="">
-                                Select Staff and Course First
-                            </option>
+                            <option value="">Select Staff and Course First</option>
 
                             <?php foreach ($groupedUnits as $semesterName => $units): ?>
 
@@ -2175,11 +2148,8 @@ tbody tr:hover {
                                                     (int)$editRecord['unit_id'] === (int)$unit['id']
                                                 ) ? 'selected' : '' ?>
                                             >
-
                                                 <?= e($unit['unit_code']) ?>
-                                                -
-                                                <?= e($unit['unit_name']) ?>
-
+                                                - <?= e($unit['unit_name']) ?>
                                             </option>
 
                                         <?php endforeach; ?>
@@ -2201,15 +2171,9 @@ tbody tr:hover {
                             <span class="required">*</span>
                         </label>
 
-                        <select
-                            name="day_of_week"
-                            id="day_of_week"
-                            required
-                        >
+                        <select name="day_of_week" id="day_of_week" required>
 
-                            <option value="">
-                                Select Day
-                            </option>
+                            <option value="">Select Day</option>
 
                             <?php foreach ($days as $day): ?>
 
@@ -2235,15 +2199,9 @@ tbody tr:hover {
                             <span class="required">*</span>
                         </label>
 
-                        <select
-                            id="start_time"
-                            name="start_time"
-                            required
-                        >
+                        <select id="start_time" name="start_time" required>
 
-                            <option value="">
-                                Select Starting Time
-                            </option>
+                            <option value="">Select Starting Time</option>
 
                             <?php
 
@@ -2271,49 +2229,33 @@ tbody tr:hover {
                                         $selectedStartTime === $timeValue
                                     ) ? 'selected' : '' ?>
                                 >
-
-                                    <?= e(date(
-                                        'h:i A',
-                                        strtotime($timeValue)
-                                    )) ?>
-
+                                    <?= e(date('h:i A', strtotime($timeValue))) ?>
                                 </option>
 
                             <?php endfor; ?>
 
                             <?php
 
+                            $standardTimes = [];
+
+                            foreach (range(7 * 60, 18 * 60, 30) as $m) {
+                                $standardTimes[] = sprintf(
+                                    '%02d:%02d',
+                                    intdiv($m, 60),
+                                    $m % 60
+                                );
+                            }
+
                             if (
                                 $selectedStartTime !== '' &&
-                                !in_array(
-                                    $selectedStartTime,
-                                    array_map(
-                                        static function ($m) {
-                                            return sprintf(
-                                                '%02d:%02d',
-                                                intdiv($m, 60),
-                                                $m % 60
-                                            );
-                                        },
-                                        range(7 * 60, 18 * 60, 30)
-                                    ),
-                                    true
-                                )
+                                !in_array($selectedStartTime, $standardTimes, true)
                             ):
 
                             ?>
 
-                                <option
-                                    value="<?= e($selectedStartTime) ?>"
-                                    selected
-                                >
-
-                                    <?= e(date(
-                                        'h:i A',
-                                        strtotime($selectedStartTime)
-                                    )) ?>
+                                <option value="<?= e($selectedStartTime) ?>" selected>
+                                    <?= e(date('h:i A', strtotime($selectedStartTime))) ?>
                                     (existing)
-
                                 </option>
 
                             <?php endif; ?>
@@ -2329,11 +2271,7 @@ tbody tr:hover {
                             <span class="required">*</span>
                         </label>
 
-                        <select
-                            id="duration_minutes"
-                            name="duration_minutes"
-                            required
-                        >
+                        <select id="duration_minutes" name="duration_minutes" required>
 
                             <?php foreach (range(30, 240, 15) as $durationOption): ?>
 
@@ -2343,7 +2281,6 @@ tbody tr:hover {
                                         $editDurationMinutes === $durationOption
                                     ) ? 'selected' : '' ?>
                                 >
-
                                     <?= $durationOption >= 60
                                         ? (int)($durationOption / 60)
                                             . ' hr '
@@ -2353,7 +2290,6 @@ tbody tr:hover {
                                                     : ''
                                             )
                                         : $durationOption . ' min' ?>
-
                                 </option>
 
                             <?php endforeach; ?>
@@ -2366,14 +2302,8 @@ tbody tr:hover {
                                 )
                             ): ?>
 
-                                <option
-                                    value="<?= (int)$editDurationMinutes ?>"
-                                    selected
-                                >
-
-                                    <?= (int)$editDurationMinutes ?>
-                                    minutes (existing)
-
+                                <option value="<?= (int)$editDurationMinutes ?>" selected>
+                                    <?= (int)$editDurationMinutes ?> minutes (existing)
                                 </option>
 
                             <?php endif; ?>
@@ -2394,10 +2324,7 @@ tbody tr:hover {
                             name="end_time_display"
                             value="<?= e(
                                 isset($editRecord['end_time'])
-                                    ? date(
-                                        'h:i A',
-                                        strtotime($editRecord['end_time'])
-                                    )
+                                    ? date('h:i A', strtotime($editRecord['end_time']))
                                     : ''
                             ) ?>"
                             placeholder="Calculated automatically"
@@ -2413,15 +2340,9 @@ tbody tr:hover {
                             <span class="required">*</span>
                         </label>
 
-                        <select
-                            id="room"
-                            name="room"
-                            required
-                        >
+                        <select id="room" name="room" required>
 
-                            <option value="">
-                                Select Classroom / Training Room
-                            </option>
+                            <option value="">Select Classroom / Training Room</option>
 
                             <?php foreach ($classrooms as $classroom): ?>
 
@@ -2431,9 +2352,7 @@ tbody tr:hover {
                                         ($editRecord['room'] ?? '') === $classroom
                                     ) ? 'selected' : '' ?>
                                 >
-
                                     <?= e($classroom) ?>
-
                                 </option>
 
                             <?php endforeach; ?>
@@ -2446,16 +2365,12 @@ tbody tr:hover {
 
                         <label for="class_group">
                             Class Group
+                            <span class="required">*</span>
                         </label>
 
-                        <select
-                            id="class_group"
-                            name="class_group"
-                        >
+                        <select id="class_group" name="class_group" required>
 
-                            <option value="">
-                                Select Staff, Course and Unit First
-                            </option>
+                            <option value="">Select Staff, Course and Unit First</option>
 
                             <?php foreach ($classGroups as $group): ?>
 
@@ -2487,10 +2402,8 @@ tbody tr:hover {
                                         ($editRecord['class_group'] ?? '') === $groupLabel
                                     ) ? 'selected' : '' ?>
                                 >
-
                                     <?= e($groupLabel) ?>
                                     (<?= (int)$group['student_count'] ?> students)
-
                                 </option>
 
                             <?php endforeach; ?>
@@ -2501,9 +2414,7 @@ tbody tr:hover {
 
                     <div class="form-group">
 
-                        <label for="academic_year">
-                            Academic Year
-                        </label>
+                        <label for="academic_year">Academic Year</label>
 
                         <input
                             type="text"
@@ -2518,9 +2429,7 @@ tbody tr:hover {
 
                     <div class="form-group">
 
-                        <label for="semester_display">
-                            Semester / Term
-                        </label>
+                        <label for="semester_display">Semester / Term</label>
 
                         <input
                             type="text"
@@ -2536,23 +2445,13 @@ tbody tr:hover {
 
                 <div class="form-actions">
 
-                    <button
-                        type="submit"
-                        class="btn btn-primary"
-                    >
-
-                        <?= $editRecord
-                            ? 'Update Timetable'
-                            : '+ Save Timetable' ?>
-
+                    <button type="submit" class="btn btn-primary">
+                        <?= $editRecord ? 'Update Timetable' : '+ Save Timetable' ?>
                     </button>
 
                     <?php if ($editRecord): ?>
 
-                        <a
-                            href="teaching_timetable.php"
-                            class="btn btn-secondary"
-                        >
+                        <a href="teaching_timetable.php" class="btn btn-secondary">
                             Cancel Editing
                         </a>
 
@@ -2575,13 +2474,8 @@ tbody tr:hover {
             <div class="heading-icon">⌕</div>
 
             <div>
-
                 <h3>Filter Teaching Timetables</h3>
-
-                <p>
-                    Find schedules by teaching day or status.
-                </p>
-
+                <p>Find schedules by teaching day or status.</p>
             </div>
 
         </div>
@@ -2590,23 +2484,17 @@ tbody tr:hover {
 
             <div class="filter-group">
 
-                <label for="filter_day">
-                    Teaching Day
-                </label>
+                <label for="filter_day">Teaching Day</label>
 
                 <select name="day" id="filter_day">
 
-                    <option value="">
-                        All Days
-                    </option>
+                    <option value="">All Days</option>
 
                     <?php foreach ($days as $day): ?>
 
                         <option
                             value="<?= e($day) ?>"
-                            <?= (
-                                $filterDay === $day
-                            ) ? 'selected' : '' ?>
+                            <?= ($filterDay === $day) ? 'selected' : '' ?>
                         >
                             <?= e($day) ?>
                         </option>
@@ -2619,30 +2507,22 @@ tbody tr:hover {
 
             <div class="filter-group">
 
-                <label for="filter_status">
-                    Schedule Status
-                </label>
+                <label for="filter_status">Schedule Status</label>
 
                 <select name="status" id="filter_status">
 
-                    <option value="">
-                        All Statuses
-                    </option>
+                    <option value="">All Statuses</option>
 
                     <option
                         value="Active"
-                        <?= (
-                            $filterStatus === 'Active'
-                        ) ? 'selected' : '' ?>
+                        <?= ($filterStatus === 'Active') ? 'selected' : '' ?>
                     >
                         Active
                     </option>
 
                     <option
                         value="Cancelled"
-                        <?= (
-                            $filterStatus === 'Cancelled'
-                        ) ? 'selected' : '' ?>
+                        <?= ($filterStatus === 'Cancelled') ? 'selected' : '' ?>
                     >
                         Cancelled
                     </option>
@@ -2653,17 +2533,11 @@ tbody tr:hover {
 
             <div class="filter-actions">
 
-                <button
-                    type="submit"
-                    class="btn btn-primary"
-                >
+                <button type="submit" class="btn btn-primary">
                     Apply Filters
                 </button>
 
-                <a
-                    href="teaching_timetable.php"
-                    class="clear-link"
-                >
+                <a href="teaching_timetable.php" class="clear-link">
                     Clear Filters
                 </a>
 
@@ -2673,7 +2547,7 @@ tbody tr:hover {
 
     </section>
 
-    <!-- TIMETABLE RECORDS -->
+    <!-- GROUPED TIMETABLE RECORDS -->
 
     <section class="card">
 
@@ -2682,13 +2556,10 @@ tbody tr:hover {
             <div class="heading-icon">▤</div>
 
             <div>
-
                 <h3>Teaching Schedule Records</h3>
-
                 <p>
-                    View and manage all scheduled teaching sessions.
+                    Teaching schedules grouped by academic year and semester or term.
                 </p>
-
             </div>
 
         </div>
@@ -2696,13 +2567,9 @@ tbody tr:hover {
         <div class="table-toolbar">
 
             <div class="table-count">
-
                 Showing
-                <strong>
-                    <?= number_format(count($timetables)) ?>
-                </strong>
+                <strong><?= number_format(count($timetables)) ?></strong>
                 timetable records
-
             </div>
 
             <div class="search-box">
@@ -2725,7 +2592,6 @@ tbody tr:hover {
                 <thead>
 
                     <tr>
-
                         <th>#</th>
                         <th>Staff Name</th>
                         <th>Staff Number</th>
@@ -2739,31 +2605,24 @@ tbody tr:hover {
                         <th>Academic Year</th>
                         <th>Status</th>
                         <th>Actions</th>
-
                     </tr>
 
                 </thead>
 
                 <tbody>
 
-                    <?php if (empty($timetables)): ?>
+                    <?php if (empty($groupedTimetables)): ?>
 
                         <tr>
 
                             <td colspan="13">
 
                                 <div class="empty-state">
-
                                     <div class="empty-icon">▤</div>
-
-                                    <strong>
-                                        No Teaching Schedules Found
-                                    </strong>
-
+                                    <strong>No Teaching Schedules Found</strong>
                                     <p>
                                         There are no timetable records matching your current filters.
                                     </p>
-
                                 </div>
 
                             </td>
@@ -2772,214 +2631,211 @@ tbody tr:hover {
 
                     <?php else: ?>
 
-                        <?php foreach ($timetables as $index => $record): ?>
+                        <?php $recordNumber = 0; ?>
 
-                            <tr class="timetable-row">
+                        <?php foreach ($groupedTimetables as $periodGroup): ?>
 
-                                <td>
+                            <!-- SEMESTER / TERM HEADING -->
 
-                                    <span class="record-number">
-                                        <?= $index + 1 ?>
+                            <tr class="period-heading">
+
+                                <td colspan="13">
+
+                                    <?= e($periodGroup['semester']) ?>
+                                    -
+                                    <?= e($periodGroup['academic_year']) ?>
+
+                                    <span class="period-count">
+                                        <?= count($periodGroup['records']) ?>
+                                        <?= count($periodGroup['records']) === 1
+                                            ? 'schedule'
+                                            : 'schedules' ?>
                                     </span>
-
-                                </td>
-
-                                <td>
-
-                                    <span class="staff-name">
-                                        <?= e($record['full_name']) ?>
-                                    </span>
-
-                                </td>
-
-                                <td>
-
-                                    <span class="staff-number">
-                                        <?= e($record['staff_number']) ?>
-                                    </span>
-
-                                </td>
-
-                                <td>
-
-                                    <span class="course-name">
-                                        <?= e($record['course_name']) ?>
-                                    </span>
-
-                                </td>
-
-                                <td>
-
-                                    <span class="staff-number">
-                                        <?= e($record['unit_code'] ?? 'Not Assigned') ?>
-                                    </span>
-
-                                </td>
-
-                                <td>
-                                    <?= e($record['unit_name'] ?? 'Not Assigned') ?>
-                                </td>
-
-                                <td>
-                                    <?= e($record['day_of_week']) ?>
-                                </td>
-
-                                <td>
-
-                                    <span class="time-cell">
-
-                                        <?= e(date(
-                                            'h:i A',
-                                            strtotime($record['start_time'])
-                                        )) ?>
-
-                                        -
-
-                                        <?= e(date(
-                                            'h:i A',
-                                            strtotime($record['end_time'])
-                                        )) ?>
-
-                                    </span>
-
-                                </td>
-
-                                <td>
-
-                                    <span class="room-cell">
-                                        <?= e($record['room']) ?>
-                                    </span>
-
-                                </td>
-
-                                <td>
-
-                                    <span class="group-cell">
-                                        <?= e($record['class_group'] ?: '-') ?>
-                                    </span>
-
-                                </td>
-
-                                <td>
-                                    <?= e($record['academic_year'] ?: '-') ?>
-                                </td>
-
-                                <td>
-
-                                    <?php if (
-                                        $record['schedule_status'] === 'Active'
-                                    ): ?>
-
-                                        <span class="status status-active">
-
-                                            <span class="status-dot"></span>
-
-                                            Active
-
-                                        </span>
-
-                                    <?php else: ?>
-
-                                        <span class="status status-cancelled">
-
-                                            <span class="status-dot"></span>
-
-                                            Cancelled
-
-                                        </span>
-
-                                    <?php endif; ?>
-
-                                </td>
-
-                                <td>
-
-                                    <div class="actions">
-
-                                        <a
-                                            href="teaching_timetable.php?edit=<?= (int)$record['id'] ?>"
-                                            class="btn-edit"
-                                        >
-                                            Edit
-                                        </a>
-
-                                        <?php if (
-                                            $record['schedule_status'] === 'Active'
-                                        ): ?>
-
-                                            <form
-                                                method="POST"
-                                                onsubmit="return confirm('Are you sure you want to cancel this teaching schedule?');"
-                                            >
-
-                                                <input
-                                                    type="hidden"
-                                                    name="csrf_token"
-                                                    value="<?= e($csrfToken) ?>"
-                                                >
-
-                                                <input
-                                                    type="hidden"
-                                                    name="action"
-                                                    value="cancel"
-                                                >
-
-                                                <input
-                                                    type="hidden"
-                                                    name="id"
-                                                    value="<?= (int)$record['id'] ?>"
-                                                >
-
-                                                <button
-                                                    type="submit"
-                                                    class="btn-cancel"
-                                                >
-                                                    Cancel
-                                                </button>
-
-                                            </form>
-
-                                        <?php else: ?>
-
-                                            <form
-                                                method="POST"
-                                                onsubmit="return confirm('Reactivate this teaching schedule?');"
-                                            >
-
-                                                <input
-                                                    type="hidden"
-                                                    name="csrf_token"
-                                                    value="<?= e($csrfToken) ?>"
-                                                >
-
-                                                <input
-                                                    type="hidden"
-                                                    name="action"
-                                                    value="activate"
-                                                >
-
-                                                <input
-                                                    type="hidden"
-                                                    name="id"
-                                                    value="<?= (int)$record['id'] ?>"
-                                                >
-
-                                                <button
-                                                    type="submit"
-                                                    class="btn-reactivate"
-                                                >
-                                                    Reactivate
-                                                </button>
-
-                                            </form>
-
-                                        <?php endif; ?>
-
-                                    </div>
 
                                 </td>
 
                             </tr>
+
+                            <?php foreach ($periodGroup['records'] as $record): ?>
+
+                                <?php $recordNumber++; ?>
+
+                                <tr class="timetable-row">
+
+                                    <td>
+                                        <span class="record-number">
+                                            <?= $recordNumber ?>
+                                        </span>
+                                    </td>
+
+                                    <td>
+                                        <span class="staff-name">
+                                            <?= e($record['full_name']) ?>
+                                        </span>
+                                    </td>
+
+                                    <td>
+                                        <span class="staff-number">
+                                            <?= e($record['staff_number']) ?>
+                                        </span>
+                                    </td>
+
+                                    <td>
+                                        <span class="course-name">
+                                            <?= e($record['course_name']) ?>
+                                        </span>
+                                    </td>
+
+                                    <td>
+                                        <span class="staff-number">
+                                            <?= e($record['unit_code'] ?? 'Not Assigned') ?>
+                                        </span>
+                                    </td>
+
+                                    <td>
+                                        <?= e($record['unit_name'] ?? 'Not Assigned') ?>
+                                    </td>
+
+                                    <td>
+                                        <?= e($record['day_of_week']) ?>
+                                    </td>
+
+                                    <td>
+                                        <span class="time-cell">
+
+                                            <?= e(date(
+                                                'h:i A',
+                                                strtotime($record['start_time'])
+                                            )) ?>
+
+                                            -
+
+                                            <?= e(date(
+                                                'h:i A',
+                                                strtotime($record['end_time'])
+                                            )) ?>
+
+                                        </span>
+                                    </td>
+
+                                    <td>
+                                        <span class="room-cell">
+                                            <?= e($record['room']) ?>
+                                        </span>
+                                    </td>
+
+                                    <td>
+                                        <span class="group-cell">
+                                            <?= e($record['class_group'] ?: '-') ?>
+                                        </span>
+                                    </td>
+
+                                    <td>
+                                        <?= e($record['academic_year'] ?: '-') ?>
+                                    </td>
+
+                                    <td>
+
+                                        <?php if ($record['schedule_status'] === 'Active'): ?>
+
+                                            <span class="status status-active">
+                                                <span class="status-dot"></span>
+                                                Active
+                                            </span>
+
+                                        <?php else: ?>
+
+                                            <span class="status status-cancelled">
+                                                <span class="status-dot"></span>
+                                                Cancelled
+                                            </span>
+
+                                        <?php endif; ?>
+
+                                    </td>
+
+                                    <td>
+
+                                        <div class="actions">
+
+                                            <a
+                                                href="teaching_timetable.php?edit=<?= (int)$record['id'] ?>"
+                                                class="btn-edit"
+                                            >
+                                                Edit
+                                            </a>
+
+                                            <?php if ($record['schedule_status'] === 'Active'): ?>
+
+                                                <form
+                                                    method="POST"
+                                                    onsubmit="return confirm('Are you sure you want to cancel this teaching schedule?');"
+                                                >
+
+                                                    <input
+                                                        type="hidden"
+                                                        name="csrf_token"
+                                                        value="<?= e($csrfToken) ?>"
+                                                    >
+
+                                                    <input
+                                                        type="hidden"
+                                                        name="action"
+                                                        value="cancel"
+                                                    >
+
+                                                    <input
+                                                        type="hidden"
+                                                        name="id"
+                                                        value="<?= (int)$record['id'] ?>"
+                                                    >
+
+                                                    <button type="submit" class="btn-cancel">
+                                                        Cancel
+                                                    </button>
+
+                                                </form>
+
+                                            <?php else: ?>
+
+                                                <form
+                                                    method="POST"
+                                                    onsubmit="return confirm('Reactivate this teaching schedule?');"
+                                                >
+
+                                                    <input
+                                                        type="hidden"
+                                                        name="csrf_token"
+                                                        value="<?= e($csrfToken) ?>"
+                                                    >
+
+                                                    <input
+                                                        type="hidden"
+                                                        name="action"
+                                                        value="activate"
+                                                    >
+
+                                                    <input
+                                                        type="hidden"
+                                                        name="id"
+                                                        value="<?= (int)$record['id'] ?>"
+                                                    >
+
+                                                    <button type="submit" class="btn-reactivate">
+                                                        Reactivate
+                                                    </button>
+
+                                                </form>
+
+                                            <?php endif; ?>
+
+                                        </div>
+
+                                    </td>
+
+                                </tr>
+
+                            <?php endforeach; ?>
 
                         <?php endforeach; ?>
 
@@ -3033,40 +2889,56 @@ if (searchInput) {
 
         });
 
+        /*
+         * Hide a semester/term heading when all its records
+         * are hidden by the search.
+         */
+
+        document.querySelectorAll('.period-heading').forEach(function (heading) {
+
+            let nextRow = heading.nextElementSibling;
+            let hasVisibleRecord = false;
+
+            while (
+                nextRow &&
+                !nextRow.classList.contains('period-heading')
+            ) {
+
+                if (
+                    nextRow.classList.contains('timetable-row') &&
+                    nextRow.style.display !== 'none'
+                ) {
+                    hasVisibleRecord = true;
+                }
+
+                nextRow = nextRow.nextElementSibling;
+
+            }
+
+            heading.style.display = hasVisibleRecord ? '' : 'none';
+
+        });
+
     });
 
 }
 
 /*
 |--------------------------------------------------------------------------
-| FILTER COURSE UNITS BY SELECTED STAFF COURSE ASSIGNMENT
+| COURSE UNIT AND CLASS GROUP SELECTION
 |--------------------------------------------------------------------------
-|
-| Only units that have not already been scheduled are loaded.
-|
-| When a unit is assigned to an active timetable, the PHP query removes
-| it from the available list after the page reloads.
-|
-| The existing unit remains available when editing its own timetable.
-|
 */
 
 document.addEventListener('DOMContentLoaded', function () {
 
     const assignmentSelect = document.getElementById('assignment_id');
-
     const unitSelect = document.getElementById('unit_id');
-
     const classGroupSelect = document.getElementById('class_group');
-
     const academicYearInput = document.getElementById('academic_year');
-
     const semesterDisplay = document.getElementById('semester_display');
 
     const startTimeSelect = document.getElementById('start_time');
-
     const durationSelect = document.getElementById('duration_minutes');
-
     const endTimeDisplay = document.getElementById('end_time');
 
     const semesterOrder = [
@@ -3147,6 +3019,46 @@ document.addEventListener('DOMContentLoaded', function () {
         return assignmentSelect.options[
             assignmentSelect.selectedIndex
         ];
+
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | UPDATE ACADEMIC DETAILS
+    |--------------------------------------------------------------------------
+    */
+
+    function updateAcademicDetails() {
+
+        if (
+            !classGroupSelect ||
+            !academicYearInput
+        ) {
+            return;
+        }
+
+        const selectedGroup = classGroupSelect.options[
+            classGroupSelect.selectedIndex
+        ];
+
+        academicYearInput.value =
+            selectedGroup && selectedGroup.value
+                ? (selectedGroup.dataset.year || '')
+                : '';
+
+        if (semesterDisplay && unitSelect) {
+
+            const selectedUnit = unitSelect.options[
+                unitSelect.selectedIndex
+            ];
+
+            semesterDisplay.value =
+                selectedUnit && selectedUnit.value
+                    ? (selectedUnit.dataset.semester || '')
+                    : '';
+
+        }
+
     }
 
     /*
@@ -3195,7 +3107,6 @@ document.addEventListener('DOMContentLoaded', function () {
         classGroupSelect.appendChild(placeholder);
 
         let matchingCount = 0;
-
         let previousStillAvailable = false;
 
         allGroupOptions.forEach(function (option) {
@@ -3256,53 +3167,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
     /*
     |--------------------------------------------------------------------------
-    | UPDATE ACADEMIC DETAILS
-    |--------------------------------------------------------------------------
-    */
-
-    function updateAcademicDetails() {
-
-        if (
-            !classGroupSelect ||
-            !academicYearInput
-        ) {
-            return;
-        }
-
-        const selectedGroup = classGroupSelect.options[
-            classGroupSelect.selectedIndex
-        ];
-
-        academicYearInput.value =
-            selectedGroup && selectedGroup.value
-                ? (selectedGroup.dataset.year || '')
-                : '';
-
-        if (semesterDisplay && unitSelect) {
-
-            const selectedUnit = unitSelect.options[
-                unitSelect.selectedIndex
-            ];
-
-            semesterDisplay.value =
-                selectedUnit && selectedUnit.value
-                    ? (selectedUnit.dataset.semester || '')
-                    : '';
-
-        }
-
-    }
-
-    /*
-    |--------------------------------------------------------------------------
     | FILTER COURSE UNITS
     |--------------------------------------------------------------------------
-    |
-    | Only units belonging to the selected course and assigned lecturer
-    | are displayed.
-    |
-    | The PHP query has already removed units with active timetables.
-    |
     */
 
     function filterUnits() {
@@ -3339,7 +3205,6 @@ document.addEventListener('DOMContentLoaded', function () {
         unitSelect.appendChild(placeholder);
 
         let selectedUnitAvailable = false;
-
         let totalAvailableUnits = 0;
 
         semesterOrder.forEach(function (semesterName) {
@@ -3406,7 +3271,6 @@ document.addEventListener('DOMContentLoaded', function () {
             const emptyOption = document.createElement('option');
 
             emptyOption.value = '';
-
             emptyOption.disabled = true;
 
             emptyOption.textContent =
@@ -3428,14 +3292,9 @@ document.addEventListener('DOMContentLoaded', function () {
 
     if (assignmentSelect) {
 
-        assignmentSelect.addEventListener(
-            'change',
-            function () {
-
-                filterUnits();
-
-            }
-        );
+        assignmentSelect.addEventListener('change', function () {
+            filterUnits();
+        });
 
     }
 
@@ -3447,14 +3306,9 @@ document.addEventListener('DOMContentLoaded', function () {
 
     if (unitSelect) {
 
-        unitSelect.addEventListener(
-            'change',
-            function () {
-
-                refreshClassGroups();
-
-            }
-        );
+        unitSelect.addEventListener('change', function () {
+            refreshClassGroups();
+        });
 
     }
 
@@ -3466,14 +3320,9 @@ document.addEventListener('DOMContentLoaded', function () {
 
     if (classGroupSelect) {
 
-        classGroupSelect.addEventListener(
-            'change',
-            function () {
-
-                updateAcademicDetails();
-
-            }
-        );
+        classGroupSelect.addEventListener('change', function () {
+            updateAcademicDetails();
+        });
 
     }
 
@@ -3506,7 +3355,6 @@ document.addEventListener('DOMContentLoaded', function () {
         ) {
 
             endTimeDisplay.value = '';
-
             return;
 
         }
@@ -3521,15 +3369,11 @@ document.addEventListener('DOMContentLoaded', function () {
         if (totalMinutes >= 24 * 60) {
 
             endTimeDisplay.value = 'Past midnight';
-
             return;
 
         }
 
-        const hours = Math.floor(
-            totalMinutes / 60
-        );
-
+        const hours = Math.floor(totalMinutes / 60);
         const minutes = totalMinutes % 60;
 
         const date = new Date(
@@ -3552,21 +3396,11 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     if (startTimeSelect) {
-
-        startTimeSelect.addEventListener(
-            'change',
-            updateEndTime
-        );
-
+        startTimeSelect.addEventListener('change', updateEndTime);
     }
 
     if (durationSelect) {
-
-        durationSelect.addEventListener(
-            'change',
-            updateEndTime
-        );
-
+        durationSelect.addEventListener('change', updateEndTime);
     }
 
     /*
@@ -3576,7 +3410,6 @@ document.addEventListener('DOMContentLoaded', function () {
     */
 
     filterUnits();
-
     updateEndTime();
 
 });

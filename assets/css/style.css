@@ -1484,3 +1484,172 @@ a {
     font-size: 12px;
     padding: 10px 0;
 }
+.field-error {
+    display: block;
+    color: #c0392b !important;
+    background: #fff0f0;
+    border-left: 3px solid #c0392b;
+    padding: 8px 10px;
+    border-radius: 4px;
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.form-group.has-error input,
+.form-group.has-error select,
+.document-group.has-error input {
+    border: 1px solid #c0392b !important;
+    background: #fffafa;
+}
+
+.document-group.has-error {
+    padding: 10px;
+    border: 1px solid #e5a1a1;
+    border-radius: 6px;
+    background: #fffafa;
+}
+
+.general-error {
+    grid-column: 1 / -1;
+    padding: 13px 15px;
+    background: #fff0f0;
+    border-left: 4px solid #c0392b;
+    color: #a93226;
+    border-radius: 5px;
+    margin-bottom: 10px;
+}
+/* General field validation errors */
+
+.field-error {
+    display: block;
+    color: #c0392b;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.5;
+    margin-top: 2px;
+}
+
+.field-error:empty {
+    display: none;
+}
+
+.form-group input.field-invalid,
+.form-group select.field-invalid {
+    border: 1px solid #c0392b;
+    background: #fff8f8;
+}
+/* ==========================================
+   LIGHTER NAVY & GOLD PAGE HEADER
+========================================== */
+
+.management-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 25px;
+
+    background: linear-gradient(
+        120deg,
+        #1b3b5c 0%,
+        #244b70 55%,
+        #315d82 100%
+    );
+
+    padding: 35px 32px;
+    margin-bottom: 25px;
+
+    border-radius: 12px;
+    border-bottom: 4px solid #d6aa36;
+
+    box-shadow: 0 8px 24px rgba(27, 59, 92, 0.13);
+}
+
+/* HEADER TEXT */
+
+.page-heading h1 {
+    color: #ffffff !important;
+    font-size: 34px;
+    font-weight: 800;
+    line-height: 1.25;
+    margin: 0;
+    letter-spacing: -0.8px;
+}
+
+.page-heading h1 span {
+    color: #f0c75e !important;
+}
+
+.heading-label {
+    color: #f0c75e;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 2.5px;
+    margin-bottom: 15px;
+}
+
+.heading-label::before {
+    background: #f0c75e;
+}
+
+.heading-accent {
+    width: 70px;
+    height: 4px;
+    background: linear-gradient(90deg, #d6aa36, #f5d77e);
+    border-radius: 10px;
+    margin: 17px 0;
+}
+
+.page-heading p {
+    color: #e0e9f2 !important;
+    font-size: 14px;
+    line-height: 1.8;
+    margin: 0;
+}
+
+/* GOLD DASHBOARD BUTTON */
+
+.back-button {
+    background: linear-gradient(135deg, #d6aa36, #f0c75e) !important;
+    color: #173653 !important;
+    border: 1px solid #f0c75e;
+    font-weight: 750;
+}
+
+.back-button:hover {
+    background: #f7d982 !important;
+    color: #173653 !important;
+}
+/* LIVE CAT COLUMN DISPLAY */
+
+.cat-column {
+    transition: opacity 0.15s ease;
+}
+
+.cat-control {
+    max-width: 220px;
+    margin-bottom: 20px;
+}
+
+.cat-control select {
+    cursor: pointer;
+}
+
+/* KEEP MARKS TABLE SCROLLABLE */
+
+.table-wrapper {
+    width: 100%;
+    overflow-x: auto;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    scroll-behavior: auto;
+}
+
+/* MAKE MARK INPUTS EASY TO USE */
+
+.mark-input {
+    width: 95px;
+    min-width: 80px;
+    padding: 9px;
+    text-align: center;
+}

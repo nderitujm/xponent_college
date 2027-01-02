@@ -290,54 +290,83 @@ $enrolments = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
     <link rel="stylesheet" href="../assets/css/style.css">
 
+    <link
+        rel="stylesheet"
+        href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
+    >
+
     <style>
 
-        /* =====================================
-           ENROLMENT MANAGEMENT
-        ===================================== */
+        /* ==========================================
+           GLOBAL PAGE STYLING
+        ========================================== */
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            background: #f4f6f9;
+            color: #344054;
+            font-family: Arial, Helvetica, sans-serif;
+        }
 
         .management-container {
             width: 100%;
-            max-width: 1500px;
+            max-width: 1550px;
             margin: 35px auto;
-            padding: 20px;
+            padding: 25px;
         }
+
+        /* ==========================================
+           PAGE HEADER
+        ========================================== */
 
         .management-header {
             display: flex;
             justify-content: space-between;
             align-items: center;
             flex-wrap: wrap;
-            gap: 20px;
-            margin-bottom: 30px;
-            padding: 10px 0 22px;
-            border-bottom: 1px solid #e8ebef;
+            gap: 25px;
+
+            padding: 10px 0 28px;
+            margin-bottom: 25px;
+
+            border-bottom: 1px solid #e5e9ef;
         }
 
-        /* =====================================
-           PREMIUM PAGE HEADING
-        ===================================== */
-
         .page-heading {
-            max-width: 750px;
+            max-width: 760px;
         }
 
         .heading-label {
-            display: inline-block;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+
             color: #b68b24;
             font-size: 11px;
             font-weight: 800;
-            letter-spacing: 2.5px;
-            margin-bottom: 12px;
+            letter-spacing: 2.3px;
+
+            margin-bottom: 13px;
+        }
+
+        .heading-label::before {
+            content: "";
+            width: 23px;
+            height: 2px;
+            background: #c99a24;
         }
 
         .page-heading h1 {
             color: #10243a;
-            font-size: 32px;
+            font-size: 34px;
             font-weight: 800;
             line-height: 1.25;
+
             margin: 0;
-            letter-spacing: -0.7px;
+            letter-spacing: -0.8px;
         }
 
         .page-heading h1 span {
@@ -345,283 +374,628 @@ $enrolments = $stmt->fetchAll(PDO::FETCH_ASSOC);
         }
 
         .heading-accent {
-            width: 65px;
+            width: 68px;
             height: 4px;
+
             background: linear-gradient(
                 90deg,
                 #c99a24,
                 #e1b94f
             );
+
             border-radius: 10px;
-            margin: 15px 0;
+            margin: 16px 0;
         }
 
         .page-heading p {
             color: #667085;
             font-size: 14px;
             line-height: 1.8;
+
             margin: 0;
-            max-width: 650px;
+            max-width: 670px;
         }
 
-        /* =====================================
-           HEADER ACTIONS
-        ===================================== */
+        /* ==========================================
+           BACK BUTTON
+        ========================================== */
 
         .header-actions {
             display: flex;
+            align-items: center;
             gap: 10px;
-            flex-wrap: wrap;
         }
 
         .back-button {
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            padding: 12px 20px;
+            gap: 10px;
+
+            padding: 13px 21px;
+
             background: #10243a;
             color: #fff;
+
             text-decoration: none;
-            border-radius: 7px;
+            border-radius: 8px;
+
             font-weight: 600;
             font-size: 13px;
-            transition: 0.2s ease;
-            box-shadow: 0 3px 8px rgba(16,36,58,0.12);
+
+            border: 1px solid #10243a;
+
+            transition: all 0.25s ease;
+            box-shadow: 0 4px 10px rgba(16, 36, 58, 0.12);
         }
 
         .back-button:hover {
             background: #1b3b5c;
+            border-color: #1b3b5c;
+            color: #fff;
             transform: translateY(-2px);
-            box-shadow: 0 5px 12px rgba(16,36,58,0.18);
         }
 
-        /* =====================================
+        /* ==========================================
            INFORMATION PANEL
-        ===================================== */
+        ========================================== */
 
         .info-panel {
-            background: #fff9e9;
+            display: flex;
+            align-items: flex-start;
+            gap: 14px;
+
+            background: #fffaf0;
+
+            border: 1px solid #f0e2bc;
             border-left: 4px solid #c99a24;
-            padding: 16px 20px;
-            border-radius: 7px;
-            margin-bottom: 22px;
-            color: #5e4a1c;
+
+            padding: 17px 20px;
+            border-radius: 9px;
+
+            margin-bottom: 24px;
+
+            color: #6b5728;
             line-height: 1.7;
             font-size: 13px;
+        }
+
+        .info-icon {
+            flex-shrink: 0;
+
+            display: flex;
+            align-items: center;
+            justify-content: center;
+
+            width: 34px;
+            height: 34px;
+
+            background: #f5e8c5;
+            color: #987018;
+
+            border-radius: 50%;
+            font-size: 15px;
         }
 
         .info-panel strong {
             color: #10243a;
         }
 
-        /* =====================================
-           ALERTS
-        ===================================== */
+        /* ==========================================
+           ALERT MESSAGES
+        ========================================== */
 
         .alert {
-            padding: 14px 18px;
-            margin: 15px 0;
-            border-radius: 7px;
-            font-weight: 500;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+
+            padding: 15px 18px;
+            margin: 18px 0;
+
+            border-radius: 8px;
             font-size: 14px;
+            font-weight: 500;
+
+            animation: fadeIn 0.3s ease;
         }
 
         .success {
-            background: #e4f5e9;
+            background: #eaf7ee;
             color: #17652d;
-            border: 1px solid #b8e1c3;
+            border: 1px solid #bce2c6;
         }
 
         .error {
-            background: #fde8e8;
+            background: #fff0f0;
             color: #a32020;
-            border: 1px solid #f3c3c3;
+            border: 1px solid #f2c6c6;
         }
 
-        /* =====================================
-           SEARCH
-        ===================================== */
+        .alert i {
+            font-size: 17px;
+        }
+
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(-5px);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        /* ==========================================
+           SEARCH PANEL
+        ========================================== */
 
         .search-panel {
             background: #fff;
-            padding: 20px;
-            border-radius: 9px;
-            margin-bottom: 22px;
-            box-shadow: 0 3px 14px rgba(0,0,0,0.05);
-            border: 1px solid #edf0f3;
+
+            padding: 22px;
+            border-radius: 11px;
+
+            margin-bottom: 23px;
+
+            border: 1px solid #e9edf2;
+
+            box-shadow: 0 3px 15px rgba(16, 36, 58, 0.035);
+        }
+
+        .search-heading {
+            display: flex;
+            align-items: center;
+            gap: 9px;
+
+            color: #10243a;
+            font-size: 14px;
+            font-weight: 700;
+
+            margin-bottom: 15px;
+        }
+
+        .search-heading i {
+            color: #c99a24;
         }
 
         .search-form {
             display: flex;
-            gap: 10px;
+            align-items: center;
+            gap: 11px;
             flex-wrap: wrap;
         }
 
-        .search-form input {
+        .search-input-wrapper {
+            position: relative;
             flex: 1;
-            min-width: 230px;
-            padding: 13px 15px;
-            border: 1px solid #d5dbe3;
-            border-radius: 7px;
+            min-width: 250px;
+        }
+
+        .search-input-wrapper i {
+            position: absolute;
+            left: 15px;
+            top: 50%;
+
+            transform: translateY(-50%);
+
+            color: #98a2b3;
             font-size: 14px;
+            pointer-events: none;
+        }
+
+        .search-form input {
+            width: 100%;
+
+            padding: 14px 15px 14px 43px;
+
+            border: 1px solid #dce2e9;
+            border-radius: 8px;
+
+            background: #fff;
+            color: #344054;
+
+            font-size: 13px;
+
             outline: none;
-            transition: 0.2s ease;
+            transition: all 0.2s ease;
+        }
+
+        .search-form input::placeholder {
+            color: #98a2b3;
         }
 
         .search-form input:focus {
             border-color: #c99a24;
-            box-shadow: 0 0 0 3px rgba(201,154,36,0.12);
+            box-shadow: 0 0 0 3px rgba(201, 154, 36, 0.12);
         }
 
         .search-button {
-            padding: 12px 22px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 9px;
+
+            padding: 14px 23px;
+
             background: #10243a;
             color: #fff;
-            border: none;
-            border-radius: 7px;
+
+            border: 1px solid #10243a;
+            border-radius: 8px;
+
             cursor: pointer;
+
             font-weight: 600;
-            transition: 0.2s ease;
+            font-size: 13px;
+
+            transition: all 0.25s ease;
         }
 
         .search-button:hover {
             background: #1b3b5c;
+            border-color: #1b3b5c;
+            transform: translateY(-1px);
         }
 
         .clear-button {
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            padding: 12px 18px;
-            background: #edf0f4;
-            color: #344054;
-            border-radius: 7px;
+            gap: 8px;
+
+            padding: 14px 19px;
+
+            background: #f1f3f6;
+            color: #475467;
+
+            border: 1px solid #e5e9ef;
+            border-radius: 8px;
+
             text-decoration: none;
+
             font-weight: 600;
             font-size: 13px;
-            transition: 0.2s ease;
+
+            transition: all 0.2s ease;
         }
 
         .clear-button:hover {
-            background: #dfe4eb;
+            background: #e5e9ef;
+            color: #10243a;
         }
 
-        /* =====================================
-           TABLE
-        ===================================== */
+        /* ==========================================
+           TABLE CONTAINER
+        ========================================== */
+
+        .table-section {
+            background: #fff;
+
+            border: 1px solid #e9edf2;
+            border-radius: 11px;
+
+            overflow: hidden;
+
+            box-shadow: 0 4px 17px rgba(16, 36, 58, 0.045);
+        }
+
+        .table-heading {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 12px;
+
+            padding: 19px 22px;
+
+            border-bottom: 1px solid #edf0f3;
+            background: #fff;
+        }
+
+        .table-heading h2 {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+
+            margin: 0;
+
+            color: #10243a;
+            font-size: 16px;
+            font-weight: 750;
+        }
+
+        .table-heading h2 i {
+            color: #c99a24;
+        }
+
+        .table-heading small {
+            color: #98a2b3;
+            font-size: 12px;
+        }
 
         .table-wrapper {
+            width: 100%;
             overflow-x: auto;
-            background: #fff;
-            border-radius: 10px;
-            box-shadow: 0 3px 15px rgba(0,0,0,0.07);
-            border: 1px solid #edf0f3;
         }
 
         .enrolments-table {
             width: 100%;
             min-width: 1150px;
-            border-collapse: collapse;
+
+            border-collapse: separate;
+            border-spacing: 0;
         }
 
-        .enrolments-table th {
+        /* ==========================================
+           TABLE HEADER
+        ========================================== */
+
+        .enrolments-table thead th {
             background: #10243a;
             color: #fff;
-            padding: 16px 13px;
+
+            padding: 17px 14px;
+
             text-align: left;
-            font-size: 12px;
+
+            font-size: 11px;
             font-weight: 700;
+
+            text-transform: uppercase;
+            letter-spacing: 0.55px;
+
             white-space: nowrap;
-            letter-spacing: 0.3px;
         }
 
-        .enrolments-table td {
-            padding: 15px 12px;
+        .enrolments-table thead th:first-child {
+            padding-left: 22px;
+        }
+
+        /* ==========================================
+           TABLE BODY
+        ========================================== */
+
+        .enrolments-table tbody td {
+            padding: 17px 14px;
+
             border-bottom: 1px solid #edf0f3;
+
             vertical-align: middle;
+
+            background: #fff;
+        }
+
+        .enrolments-table tbody tr:last-child td {
+            border-bottom: none;
         }
 
         .enrolments-table tbody tr {
             transition: background 0.2s ease;
         }
 
-        .enrolments-table tbody tr:hover {
-            background: #fcfaf4;
+        .enrolments-table tbody tr:hover td {
+            background: #fdfbf6;
         }
+
+        .enrolments-table tbody td:first-child {
+            padding-left: 22px;
+        }
+
+        /* ==========================================
+           STUDENT DETAILS
+        ========================================== */
 
         .student-details strong {
             display: block;
+
             color: #10243a;
-            margin-bottom: 5px;
-            font-size: 14px;
+
+            margin-bottom: 7px;
+
+            font-size: 13px;
+            font-weight: 700;
         }
 
         .student-details small {
             display: block;
-            color: #667085;
-            margin-top: 4px;
-            font-size: 12px;
+
+            color: #7b8493;
+
+            margin-top: 5px;
+
+            font-size: 11px;
+            line-height: 1.5;
         }
+
+        .student-details small:first-of-type {
+            color: #a47c1e;
+            font-weight: 600;
+        }
+
+        /* ==========================================
+           COURSE NAME
+        ========================================== */
 
         .course-name {
             color: #344054;
+
             font-weight: 600;
-            line-height: 1.5;
-            font-size: 13px;
+
+            line-height: 1.6;
+            font-size: 12px;
+
+            min-width: 160px;
         }
 
-        /* =====================================
+        /* ==========================================
            DROPDOWN CONTROLS
-        ===================================== */
+        ========================================== */
 
         .enrolment-select {
             width: 100%;
             min-width: 135px;
-            padding: 11px 30px 11px 10px;
-            border: 1px solid #d5dbe3;
-            border-radius: 6px;
-            background: #fff;
+
+            padding: 11px 30px 11px 11px;
+
+            border: 1px solid #dce2e9;
+            border-radius: 7px;
+
+            background-color: #fff;
             color: #344054;
-            font-size: 13px;
+
+            font-family: inherit;
+            font-size: 12px;
+            font-weight: 500;
+
             cursor: pointer;
             outline: none;
-            transition: 0.2s ease;
+
+            transition: all 0.2s ease;
+        }
+
+        .enrolment-select:hover {
+            border-color: #c99a24;
         }
 
         .enrolment-select:focus {
             border-color: #c99a24;
-            box-shadow: 0 0 0 3px rgba(201,154,36,0.13);
-        }
-
-        .enrolment-select:hover {
-            border-color: #b68b24;
+            box-shadow: 0 0 0 3px rgba(201, 154, 36, 0.12);
         }
 
         .status-select {
-            font-weight: 600;
+            font-weight: 700;
         }
 
-        /* =====================================
+        /* ==========================================
            SAVE BUTTON
-        ===================================== */
+        ========================================== */
 
         .save-button {
-            background: #c99a24;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+
+            background: linear-gradient(
+                135deg,
+                #c99a24,
+                #e1b94f
+            );
+
             color: #10243a;
-            border: none;
-            padding: 11px 15px;
-            border-radius: 6px;
+
+            border: 1px solid #c99a24;
+
+            padding: 11px 16px;
+
+            border-radius: 7px;
+
             cursor: pointer;
-            font-weight: 700;
-            font-size: 13px;
+
+            font-weight: 750;
+            font-size: 12px;
+
             white-space: nowrap;
-            transition: 0.2s ease;
+
+            transition: all 0.25s ease;
+
+            box-shadow: 0 3px 7px rgba(201, 154, 36, 0.15);
         }
 
         .save-button:hover {
-            background: #e1b94f;
-            transform: translateY(-1px);
+            background: linear-gradient(
+                135deg,
+                #e1b94f,
+                #edce77
+            );
+
+            border-color: #e1b94f;
+
+            transform: translateY(-2px);
+
+            box-shadow: 0 5px 12px rgba(201, 154, 36, 0.22);
         }
+
+        .save-button:active {
+            transform: translateY(0);
+        }
+
+        /* ==========================================
+           EMPTY STATE
+        ========================================== */
+
+        .empty-message {
+            padding: 60px 20px !important;
+            text-align: center;
+
+            color: #7b8493;
+            font-size: 13px;
+        }
+
+        .empty-message strong {
+            display: block;
+
+            color: #10243a;
+
+            font-size: 16px;
+            margin-bottom: 9px;
+        }
+
+        .empty-icon {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+
+            width: 55px;
+            height: 55px;
+
+            margin: 0 auto 15px;
+
+            background: #f4f6f9;
+            color: #a47c1e;
+
+            border-radius: 50%;
+
+            font-size: 22px;
+        }
+
+        /* ==========================================
+           TABLE FOOTER
+        ========================================== */
+
+        .records-summary {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 12px;
+
+            padding: 17px 22px;
+
+            background: #fff;
+
+            border-top: 1px solid #edf0f3;
+
+            color: #7b8493;
+            font-size: 12px;
+        }
+
+        .records-summary strong {
+            color: #10243a;
+            font-weight: 750;
+        }
+
+        .records-summary i {
+            color: #c99a24;
+            margin-right: 6px;
+        }
+
+        /* ==========================================
+           FOCUS ACCESSIBILITY
+        ========================================== */
 
         .save-button:focus-visible,
         .search-button:focus-visible,
@@ -631,45 +1005,46 @@ $enrolments = $stmt->fetchAll(PDO::FETCH_ASSOC);
             outline-offset: 3px;
         }
 
-        /* =====================================
-           EMPTY STATE
-        ===================================== */
+        /* ==========================================
+           SCROLLBAR
+        ========================================== */
 
-        .empty-message {
-            padding: 45px 20px !important;
-            text-align: center;
-            color: #667085;
+        .table-wrapper::-webkit-scrollbar {
+            height: 8px;
         }
 
-        .empty-message strong {
-            display: block;
-            color: #10243a;
-            font-size: 16px;
-            margin-bottom: 7px;
+        .table-wrapper::-webkit-scrollbar-track {
+            background: #f1f3f6;
         }
 
-        /* =====================================
-           FOOTER INFORMATION
-        ===================================== */
-
-        .records-summary {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            flex-wrap: wrap;
-            gap: 10px;
-            padding: 17px 5px;
-            color: #667085;
-            font-size: 13px;
+        .table-wrapper::-webkit-scrollbar-thumb {
+            background: #c5ccd5;
+            border-radius: 10px;
         }
 
-        .records-summary strong {
-            color: #10243a;
+        .table-wrapper::-webkit-scrollbar-thumb:hover {
+            background: #aab3bf;
         }
 
-        /* =====================================
-           RESPONSIVENESS
-        ===================================== */
+        /* ==========================================
+           RESPONSIVE DESIGN
+        ========================================== */
+
+        @media (max-width: 900px) {
+
+            .management-container {
+                padding: 18px;
+            }
+
+            .management-header {
+                align-items: flex-start;
+            }
+
+            .page-heading h1 {
+                font-size: 29px;
+            }
+
+        }
 
         @media (max-width: 768px) {
 
@@ -679,12 +1054,15 @@ $enrolments = $stmt->fetchAll(PDO::FETCH_ASSOC);
             }
 
             .management-header {
+                flex-direction: column;
                 align-items: flex-start;
-                padding-bottom: 18px;
+                gap: 20px;
+
+                padding-bottom: 20px;
             }
 
             .page-heading h1 {
-                font-size: 25px;
+                font-size: 26px;
             }
 
             .page-heading p {
@@ -703,39 +1081,81 @@ $enrolments = $stmt->fetchAll(PDO::FETCH_ASSOC);
                 width: 100%;
             }
 
-            .search-form {
-                flex-direction: column;
+            .info-panel {
+                padding: 14px;
+                font-size: 12px;
             }
 
-            .search-form input {
+            .search-panel {
+                padding: 17px;
+            }
+
+            .search-form {
+                flex-direction: column;
+                align-items: stretch;
+            }
+
+            .search-input-wrapper {
                 width: 100%;
                 min-width: 0;
             }
 
             .search-button,
             .clear-button {
-                text-align: center;
                 width: 100%;
             }
 
-            .info-panel {
-                font-size: 13px;
+            .table-heading {
+                padding: 16px;
+            }
+
+            .records-summary {
+                padding: 15px;
             }
 
         }
 
         @media (max-width: 480px) {
 
-            .page-heading h1 {
-                font-size: 22px;
-            }
-
             .management-container {
                 padding: 12px;
+                margin: 15px auto;
+            }
+
+            .page-heading h1 {
+                font-size: 23px;
+            }
+
+            .page-heading p {
+                font-size: 12px;
+                line-height: 1.7;
+            }
+
+            .heading-accent {
+                margin: 12px 0;
+            }
+
+            .info-panel {
+                gap: 10px;
+                font-size: 12px;
+            }
+
+            .info-icon {
+                width: 30px;
+                height: 30px;
             }
 
             .search-panel {
                 padding: 14px;
+            }
+
+            .table-heading h2 {
+                font-size: 14px;
+            }
+
+            .records-summary {
+                flex-direction: column;
+                align-items: flex-start;
             }
 
         }
@@ -751,7 +1171,7 @@ $enrolments = $stmt->fetchAll(PDO::FETCH_ASSOC);
 <div class="management-container">
 
     <!-- =====================================
-         PREMIUM PAGE HEADER
+         PAGE HEADER
     ====================================== -->
 
     <div class="management-header">
@@ -778,7 +1198,8 @@ $enrolments = $stmt->fetchAll(PDO::FETCH_ASSOC);
         <div class="header-actions">
 
             <a href="dashboard.php" class="back-button">
-                &larr; Back to Dashboard
+                <i class="fas fa-arrow-left"></i>
+                Back to Dashboard
             </a>
 
         </div>
@@ -786,16 +1207,22 @@ $enrolments = $stmt->fetchAll(PDO::FETCH_ASSOC);
     </div>
 
     <!-- =====================================
-         INFORMATION
+         INFORMATION PANEL
     ====================================== -->
 
     <div class="info-panel">
 
-        <strong>Enrolment management:</strong>
+        <div class="info-icon">
+            <i class="fas fa-info"></i>
+        </div>
 
-        Select the appropriate academic year, intake month,
-        semester or term, and enrolment status from the dropdown
-        menus. Click <strong>Save Changes</strong> to update a record.
+        <div>
+            <strong>Enrolment management:</strong>
+
+            Select the appropriate academic year, intake month,
+            semester or term, and enrolment status from the dropdown
+            menus. Click <strong>Save Changes</strong> to update a record.
+        </div>
 
     </div>
 
@@ -806,7 +1233,8 @@ $enrolments = $stmt->fetchAll(PDO::FETCH_ASSOC);
     <?php if ($message): ?>
 
         <div class="alert success">
-            &#10003; <?= e($message) ?>
+            <i class="fas fa-circle-check"></i>
+            <?= e($message) ?>
         </div>
 
     <?php endif; ?>
@@ -814,31 +1242,45 @@ $enrolments = $stmt->fetchAll(PDO::FETCH_ASSOC);
     <?php if ($error): ?>
 
         <div class="alert error">
-            &#9888; <?= e($error) ?>
+            <i class="fas fa-triangle-exclamation"></i>
+            <?= e($error) ?>
         </div>
 
     <?php endif; ?>
 
     <!-- =====================================
-         SEARCH
+         SEARCH PANEL
     ====================================== -->
 
     <div class="search-panel">
 
+        <div class="search-heading">
+            <i class="fas fa-magnifying-glass"></i>
+            Find Student Enrolments
+        </div>
+
         <form method="GET" class="search-form">
 
-            <input
-                type="text"
-                name="search"
-                placeholder="Search by student name, admission number or course..."
-                value="<?= e($search) ?>"
-            >
+            <div class="search-input-wrapper">
+
+                <i class="fas fa-search"></i>
+
+                <input
+                    type="text"
+                    name="search"
+                    placeholder="Search by student name, admission number or course..."
+                    value="<?= e($search) ?>"
+                >
+
+            </div>
 
             <button type="submit" class="search-button">
+                <i class="fas fa-search"></i>
                 Search Enrolments
             </button>
 
             <a href="enrolments.php" class="clear-button">
+                <i class="fas fa-rotate-left"></i>
                 Clear Search
             </a>
 
@@ -847,295 +1289,317 @@ $enrolments = $stmt->fetchAll(PDO::FETCH_ASSOC);
     </div>
 
     <!-- =====================================
-         ENROLMENT TABLE
+         ENROLMENT TABLE SECTION
     ====================================== -->
 
-    <div class="table-wrapper">
+    <div class="table-section">
 
-        <table class="enrolments-table">
+        <div class="table-heading">
 
-            <thead>
+            <h2>
+                <i class="fas fa-graduation-cap"></i>
+                Student Enrolment Records
+            </h2>
 
-                <tr>
-                    <th>Student Details</th>
-                    <th>Course</th>
-                    <th>Academic Year</th>
-                    <th>Intake Month</th>
-                    <th>Semester / Term</th>
-                    <th>Enrolment Status</th>
-                    <th>Action</th>
-                </tr>
+            <small>
+                Manage academic registration information
+            </small>
 
-            </thead>
+        </div>
 
-            <tbody>
+        <div class="table-wrapper">
 
-            <?php if (empty($enrolments)): ?>
+            <table class="enrolments-table">
 
-                <tr>
+                <thead>
 
-                    <td colspan="7" class="empty-message">
+                    <tr>
+                        <th>Student Details</th>
+                        <th>Course</th>
+                        <th>Academic Year</th>
+                        <th>Intake Month</th>
+                        <th>Semester / Term</th>
+                        <th>Enrolment Status</th>
+                        <th>Action</th>
+                    </tr>
 
-                        <strong>No enrolment records found.</strong>
+                </thead>
 
-                        Try searching using another student name,
-                        admission number or course.
+                <tbody>
 
-                    </td>
-
-                </tr>
-
-            <?php else: ?>
-
-                <?php foreach ($enrolments as $enrolment): ?>
-
-                    <?php
-
-                    $formId = 'enrolment-form-' . (int)$enrolment['enrolment_id'];
-
-                    $savedYear = (string)$enrolment['academic_year'];
-
-                    $rowAcademicYears = $academicYears;
-
-                    if (
-                        $savedYear !== '' &&
-                        !in_array($savedYear, $rowAcademicYears, true)
-                    ) {
-                        $rowAcademicYears[] = $savedYear;
-                        sort($rowAcademicYears);
-                    }
-
-                    $savedMonth = (string)($enrolment['intake_month'] ?? '');
-
-                    $savedSemester = (string)($enrolment['semester'] ?? '');
-
-                    ?>
+                <?php if (empty($enrolments)): ?>
 
                     <tr>
 
-                        <!-- STUDENT DETAILS -->
+                        <td colspan="7" class="empty-message">
 
-                        <td class="student-details">
+                            <div class="empty-icon">
+                                <i class="fas fa-folder-open"></i>
+                            </div>
 
-                            <strong>
-                                <?= e($enrolment['full_name']) ?>
-                            </strong>
+                            <strong>No enrolment records found.</strong>
 
-                            <small>
-                                Admission No:
-                                <?= e($enrolment['admission_number']) ?>
-                            </small>
-
-                            <small>
-                                <?= e($enrolment['email']) ?>
-                            </small>
-
-                            <form
-                                id="<?= e($formId) ?>"
-                                method="POST"
-                                action="enrolments.php<?= $search !== '' ? '?search=' . urlencode($search) : '' ?>"
-                            >
-
-                                <input
-                                    type="hidden"
-                                    name="csrf_token"
-                                    value="<?= e($_SESSION['csrf_token']) ?>"
-                                >
-
-                                <input
-                                    type="hidden"
-                                    name="enrolment_id"
-                                    value="<?= (int)$enrolment['enrolment_id'] ?>"
-                                >
-
-                            </form>
-
-                        </td>
-
-                        <!-- COURSE -->
-
-                        <td class="course-name">
-                            <?= e($enrolment['course_name']) ?>
-                        </td>
-
-                        <!-- ACADEMIC YEAR -->
-
-                        <td>
-
-                            <select
-                                class="enrolment-select"
-                                name="academic_year"
-                                form="<?= e($formId) ?>"
-                                required
-                            >
-
-                                <?php foreach ($rowAcademicYears as $year): ?>
-
-                                    <option
-                                        value="<?= e($year) ?>"
-                                        <?= $savedYear === $year ? 'selected' : '' ?>
-                                    >
-                                        <?= e($year) ?>
-                                    </option>
-
-                                <?php endforeach; ?>
-
-                            </select>
-
-                        </td>
-
-                        <!-- INTAKE MONTH -->
-
-                        <td>
-
-                            <select
-                                class="enrolment-select"
-                                name="intake_month"
-                                form="<?= e($formId) ?>"
-                            >
-
-                                <option value="">
-                                    Select Month
-                                </option>
-
-                                <?php foreach ($intakeMonths as $month): ?>
-
-                                    <option
-                                        value="<?= e($month) ?>"
-                                        <?= $savedMonth === $month ? 'selected' : '' ?>
-                                    >
-                                        <?= e($month) ?>
-                                    </option>
-
-                                <?php endforeach; ?>
-
-                                <?php if (
-                                    $savedMonth !== '' &&
-                                    !in_array($savedMonth, $intakeMonths, true)
-                                ): ?>
-
-                                    <option
-                                        value="<?= e($savedMonth) ?>"
-                                        selected
-                                    >
-                                        <?= e($savedMonth) ?> (Existing)
-                                    </option>
-
-                                <?php endif; ?>
-
-                            </select>
-
-                        </td>
-
-                        <!-- SEMESTER / TERM -->
-
-                        <td>
-
-                            <select
-                                class="enrolment-select"
-                                name="semester"
-                                form="<?= e($formId) ?>"
-                            >
-
-                                <option value="">
-                                    Select Semester / Term
-                                </option>
-
-                                <?php foreach ($semesters as $item): ?>
-
-                                    <option
-                                        value="<?= e($item) ?>"
-                                        <?= $savedSemester === $item ? 'selected' : '' ?>
-                                    >
-                                        <?= e($item) ?>
-                                    </option>
-
-                                <?php endforeach; ?>
-
-                                <?php if (
-                                    $savedSemester !== '' &&
-                                    !in_array($savedSemester, $semesters, true)
-                                ): ?>
-
-                                    <option
-                                        value="<?= e($savedSemester) ?>"
-                                        selected
-                                    >
-                                        <?= e($savedSemester) ?> (Existing)
-                                    </option>
-
-                                <?php endif; ?>
-
-                            </select>
-
-                        </td>
-
-                        <!-- ENROLMENT STATUS -->
-
-                        <td>
-
-                            <select
-                                class="enrolment-select status-select"
-                                name="enrolment_status"
-                                form="<?= e($formId) ?>"
-                                required
-                            >
-
-                                <?php foreach ($statuses as $value => $label): ?>
-
-                                    <option
-                                        value="<?= e($value) ?>"
-                                        <?= $enrolment['enrolment_status'] === $value ? 'selected' : '' ?>
-                                    >
-                                        <?= e($label) ?>
-                                    </option>
-
-                                <?php endforeach; ?>
-
-                            </select>
-
-                        </td>
-
-                        <!-- SAVE CHANGES -->
-
-                        <td>
-
-                            <button
-                                type="submit"
-                                form="<?= e($formId) ?>"
-                                class="save-button"
-                            >
-                                Save Changes
-                            </button>
+                            Try searching using another student name,
+                            admission number or course.
 
                         </td>
 
                     </tr>
 
-                <?php endforeach; ?>
+                <?php else: ?>
 
-            <?php endif; ?>
+                    <?php foreach ($enrolments as $enrolment): ?>
 
-            </tbody>
+                        <?php
 
-        </table>
+                        $formId = 'enrolment-form-' . (int)$enrolment['enrolment_id'];
 
-    </div>
+                        $savedYear = (string)$enrolment['academic_year'];
 
-    <!-- =====================================
-         RECORD SUMMARY
-    ====================================== -->
+                        $rowAcademicYears = $academicYears;
 
-    <div class="records-summary">
+                        if (
+                            $savedYear !== '' &&
+                            !in_array($savedYear, $rowAcademicYears, true)
+                        ) {
+                            $rowAcademicYears[] = $savedYear;
+                            sort($rowAcademicYears);
+                        }
 
-        <span>
-            Total enrolment records:
-            <strong><?= count($enrolments) ?></strong>
-        </span>
+                        $savedMonth = (string)($enrolment['intake_month'] ?? '');
 
-        <span>
-            Xponent Global Technical Training College
-        </span>
+                        $savedSemester = (string)($enrolment['semester'] ?? '');
+
+                        ?>
+
+                        <tr>
+
+                            <!-- STUDENT DETAILS -->
+
+                            <td class="student-details">
+
+                                <strong>
+                                    <?= e($enrolment['full_name']) ?>
+                                </strong>
+
+                                <small>
+                                    Admission No:
+                                    <?= e($enrolment['admission_number']) ?>
+                                </small>
+
+                                <small>
+                                    <?= e($enrolment['email']) ?>
+                                </small>
+
+                                <form
+                                    id="<?= e($formId) ?>"
+                                    method="POST"
+                                    action="enrolments.php<?= $search !== '' ? '?search=' . urlencode($search) : '' ?>"
+                                >
+
+                                    <input
+                                        type="hidden"
+                                        name="csrf_token"
+                                        value="<?= e($_SESSION['csrf_token']) ?>"
+                                    >
+
+                                    <input
+                                        type="hidden"
+                                        name="enrolment_id"
+                                        value="<?= (int)$enrolment['enrolment_id'] ?>"
+                                    >
+
+                                </form>
+
+                            </td>
+
+                            <!-- COURSE -->
+
+                            <td class="course-name">
+                                <?= e($enrolment['course_name']) ?>
+                            </td>
+
+                            <!-- ACADEMIC YEAR -->
+
+                            <td>
+
+                                <select
+                                    class="enrolment-select"
+                                    name="academic_year"
+                                    form="<?= e($formId) ?>"
+                                    required
+                                >
+
+                                    <?php foreach ($rowAcademicYears as $year): ?>
+
+                                        <option
+                                            value="<?= e($year) ?>"
+                                            <?= $savedYear === $year ? 'selected' : '' ?>
+                                        >
+                                            <?= e($year) ?>
+                                        </option>
+
+                                    <?php endforeach; ?>
+
+                                </select>
+
+                            </td>
+
+                            <!-- INTAKE MONTH -->
+
+                            <td>
+
+                                <select
+                                    class="enrolment-select"
+                                    name="intake_month"
+                                    form="<?= e($formId) ?>"
+                                >
+
+                                    <option value="">
+                                        Select Month
+                                    </option>
+
+                                    <?php foreach ($intakeMonths as $month): ?>
+
+                                        <option
+                                            value="<?= e($month) ?>"
+                                            <?= $savedMonth === $month ? 'selected' : '' ?>
+                                        >
+                                            <?= e($month) ?>
+                                        </option>
+
+                                    <?php endforeach; ?>
+
+                                    <?php if (
+                                        $savedMonth !== '' &&
+                                        !in_array($savedMonth, $intakeMonths, true)
+                                    ): ?>
+
+                                        <option
+                                            value="<?= e($savedMonth) ?>"
+                                            selected
+                                        >
+                                            <?= e($savedMonth) ?> (Existing)
+                                        </option>
+
+                                    <?php endif; ?>
+
+                                </select>
+
+                            </td>
+
+                            <!-- SEMESTER / TERM -->
+
+                            <td>
+
+                                <select
+                                    class="enrolment-select"
+                                    name="semester"
+                                    form="<?= e($formId) ?>"
+                                >
+
+                                    <option value="">
+                                        Select Semester / Term
+                                    </option>
+
+                                    <?php foreach ($semesters as $item): ?>
+
+                                        <option
+                                            value="<?= e($item) ?>"
+                                            <?= $savedSemester === $item ? 'selected' : '' ?>
+                                        >
+                                            <?= e($item) ?>
+                                        </option>
+
+                                    <?php endforeach; ?>
+
+                                    <?php if (
+                                        $savedSemester !== '' &&
+                                        !in_array($savedSemester, $semesters, true)
+                                    ): ?>
+
+                                        <option
+                                            value="<?= e($savedSemester) ?>"
+                                            selected
+                                        >
+                                            <?= e($savedSemester) ?> (Existing)
+                                        </option>
+
+                                    <?php endif; ?>
+
+                                </select>
+
+                            </td>
+
+                            <!-- ENROLMENT STATUS -->
+
+                            <td>
+
+                                <select
+                                    class="enrolment-select status-select"
+                                    name="enrolment_status"
+                                    form="<?= e($formId) ?>"
+                                    required
+                                >
+
+                                    <?php foreach ($statuses as $value => $label): ?>
+
+                                        <option
+                                            value="<?= e($value) ?>"
+                                            <?= $enrolment['enrolment_status'] === $value ? 'selected' : '' ?>
+                                        >
+                                            <?= e($label) ?>
+                                        </option>
+
+                                    <?php endforeach; ?>
+
+                                </select>
+
+                            </td>
+
+                            <!-- SAVE CHANGES -->
+
+                            <td>
+
+                                <button
+                                    type="submit"
+                                    form="<?= e($formId) ?>"
+                                    class="save-button"
+                                >
+                                    <i class="fas fa-floppy-disk"></i>
+                                    Save Changes
+                                </button>
+
+                            </td>
+
+                        </tr>
+
+                    <?php endforeach; ?>
+
+                <?php endif; ?>
+
+                </tbody>
+
+            </table>
+
+        </div>
+
+        <!-- TABLE FOOTER -->
+
+        <div class="records-summary">
+
+            <span>
+                <i class="fas fa-database"></i>
+                Total enrolment records:
+                <strong><?= count($enrolments) ?></strong>
+            </span>
+
+            <span>
+                <i class="fas fa-building-columns"></i>
+                Xponent Global Technical Training College
+            </span>
+
+        </div>
 
     </div>
 

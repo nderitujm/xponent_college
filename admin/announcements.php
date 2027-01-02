@@ -1595,7 +1595,7 @@ tbody tr:hover {
             <div class="brand-icon">X</div>
 
             <div>
-                <div class="brand-name">XPONENT GLOBAL</div>
+                <div class="brand-name">XPONENT </div>
                 <div class="brand-subtitle">
                     Technical Training College
                 </div>
@@ -2425,7 +2425,7 @@ tbody tr:hover {
 
     <div class="footer-note">
 
-        XPONENT GLOBAL TECHNICAL TRAINING COLLEGE
+        XPONENT  TECHNICAL TRAINING COLLEGE
 
         <br>
 

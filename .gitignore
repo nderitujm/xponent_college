@@ -1,0 +1,14 @@
+# Private student admission documents
+/private_uploads/
+
+# Uploaded learning materials and CAT files
+/uploads/
+
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+
+# Temporary test files
+/check_upload_folder.php
+/config/mail.php

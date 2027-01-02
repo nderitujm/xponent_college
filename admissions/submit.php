@@ -46,31 +46,119 @@ $educationPathway = trim($_POST['education_pathway'] ?? '');
 
 /*
 |--------------------------------------------------------------------------
+| FUNCTION: SAVE PREVIOUSLY ENTERED FORM VALUES
+|--------------------------------------------------------------------------
+*/
+
+function saveOldApplicationValues()
+{
+    $_SESSION['admission_old'] = [
+        'applicant_name' => trim($_POST['applicant_name'] ?? ''),
+        'email' => trim($_POST['email'] ?? ''),
+        'phone' => trim($_POST['phone'] ?? ''),
+        'national_id' => trim($_POST['national_id'] ?? ''),
+        'gender' => trim($_POST['gender'] ?? ''),
+        'date_of_birth' => trim($_POST['date_of_birth'] ?? ''),
+        'course_id' => trim($_POST['course_id'] ?? ''),
+        'intake' => trim($_POST['intake'] ?? ''),
+        'previous_education' => trim($_POST['previous_education'] ?? ''),
+        'education_pathway' => trim($_POST['education_pathway'] ?? '')
+    ];
+}
+
+/*
+|--------------------------------------------------------------------------
+| FUNCTION: RETURN TO FORM WITH VALIDATION ERRORS
+|--------------------------------------------------------------------------
+*/
+
+function returnToApplicationForm($errors)
+{
+    saveOldApplicationValues();
+
+    $_SESSION['admission_errors'] = $errors;
+
+    header('Location: apply.php');
+    exit;
+}
+
+/*
+|--------------------------------------------------------------------------
 | VALIDATE PERSONAL INFORMATION
 |--------------------------------------------------------------------------
 */
 
-if (
-    $name === '' ||
-    $email === '' ||
-    $phone === '' ||
-    !$courseId ||
-    !filter_var($email, FILTER_VALIDATE_EMAIL)
-) {
-    exit('Please provide valid information in all required fields.');
+$personalErrors = [];
+
+// Full name
+if ($name === '') {
+
+    $personalErrors['applicant_name'] =
+        'Please enter your full name.';
+
+} elseif (strlen($name) > 150) {
+
+    $personalErrors['applicant_name'] =
+        'Your name must not exceed 150 characters.';
+
 }
 
-if (
-    strlen($name) > 150 ||
-    strlen($email) > 150 ||
-    strlen($phone) > 30 ||
-    strlen($nationalId) > 50 ||
-    strlen($education) > 200
-) {
-    exit('One or more fields exceed the allowed length.');
+// Email
+if ($email === '') {
+
+    $personalErrors['email'] =
+        'Please enter your email address.';
+
+} elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+
+    $personalErrors['email'] =
+        'Please enter a valid email address.';
+
+} elseif (strlen($email) > 150) {
+
+    $personalErrors['email'] =
+        'Your email address must not exceed 150 characters.';
+
 }
 
-// Validate education pathway.
+// Phone
+if ($phone === '') {
+
+    $personalErrors['phone'] =
+        'Please enter your phone number.';
+
+} elseif (strlen($phone) > 30) {
+
+    $personalErrors['phone'] =
+        'Your phone number must not exceed 30 characters.';
+
+}
+
+// National ID
+if (strlen($nationalId) > 50) {
+
+    $personalErrors['national_id'] =
+        'National ID must not exceed 50 characters.';
+
+}
+
+// Previous education
+if (strlen($education) > 200) {
+
+    $personalErrors['previous_education'] =
+        'Education information must not exceed 200 characters.';
+
+}
+
+// Course selection
+if (!$courseId || $courseId <= 0) {
+
+    $personalErrors['course_id'] =
+        'Please select the programme you are applying for.';
+
+}
+
+// Education pathway
 $allowedPathways = [
     '8-4-4',
     'CBC',
@@ -78,24 +166,96 @@ $allowedPathways = [
 ];
 
 if (!in_array($educationPathway, $allowedPathways, true)) {
-    exit('Please select a valid education pathway.');
+
+    $personalErrors['education_pathway'] =
+        'Please select a valid education pathway.';
+
 }
 
-// Validate optional date of birth.
+// Gender validation
+$allowedGenders = [
+    '',
+    'Male',
+    'Female',
+    'Other',
+    'Prefer not to say'
+];
+
+if (!in_array($gender, $allowedGenders, true)) {
+
+    $personalErrors['gender'] =
+        'Please select a valid gender.';
+
+}
+
+// Intake validation
+$allowedIntakes = [
+    '',
+    'January',
+    'May',
+    'September'
+];
+
+if (!in_array($intake, $allowedIntakes, true)) {
+
+    $personalErrors['intake'] =
+        'Please select a valid intake.';
+
+}
+
+/*
+|--------------------------------------------------------------------------
+| VALIDATE DATE OF BIRTH
+|--------------------------------------------------------------------------
+|
+| The error is associated with date_of_birth and displayed
+| directly beneath the date input on apply.php.
+|
+*/
+
 if ($dob !== '') {
 
     $date = DateTime::createFromFormat('!Y-m-d', $dob);
 
-    if (!$date || $date->format('Y-m-d') !== $dob) {
-        exit('Please enter a valid date of birth.');
-    }
+    $dateErrors = DateTime::getLastErrors();
 
-    if ($date > new DateTime('today')) {
-        exit('Date of birth cannot be in the future.');
+    $invalidDate = (
+        !$date ||
+        ($dateErrors !== false && (
+            $dateErrors['warning_count'] > 0 ||
+            $dateErrors['error_count'] > 0
+        )) ||
+        ($date && $date->format('Y-m-d') !== $dob)
+    );
+
+    if ($invalidDate) {
+
+        $personalErrors['date_of_birth'] =
+            'Please enter a valid date of birth.';
+
+    } elseif ($date > new DateTime('today')) {
+
+        $personalErrors['date_of_birth'] =
+            'Date of birth cannot be in the future.';
+
     }
 
 } else {
+
     $dob = null;
+
+}
+
+/*
+|--------------------------------------------------------------------------
+| RETURN PERSONAL VALIDATION ERRORS
+|--------------------------------------------------------------------------
+*/
+
+if (!empty($personalErrors)) {
+
+    returnToApplicationForm($personalErrors);
+
 }
 
 /*
@@ -114,13 +274,21 @@ $courseCheck = $pdo->prepare(
 $courseCheck->execute([$courseId]);
 
 if (!$courseCheck->fetch()) {
-    exit('The selected course is unavailable.');
+
+    returnToApplicationForm([
+        'course_id' => 'The selected programme is unavailable. Please choose another programme.'
+    ]);
+
 }
 
 /*
 |--------------------------------------------------------------------------
 | DOCUMENT UPLOAD CONFIGURATION
 |--------------------------------------------------------------------------
+|
+| Only documents relevant to the selected education pathway
+| are validated.
+|
 */
 
 $documentFields = [
@@ -132,40 +300,66 @@ $documentFields = [
 
     'kcpe_document' => [
         'label' => 'KCPE Certificate or Result Slip',
-        'required' => $educationPathway === '8-4-4'
-    ],
-
-    'kcse_document' => [
-        'label' => 'KCSE Certificate or Result Slip',
-        'required' => false
-    ],
-
-    'kpsea_document' => [
-        'label' => 'KPSEA Assessment Document',
-        'required' => false
-    ],
-
-    'kjsea_document' => [
-        'label' => 'KJSEA Assessment Document',
-        'required' => false
-    ],
-
-    'kcbe_document' => [
-        'label' => 'KCBE Assessment Document',
-        'required' => false
-    ],
-
-    'kilea_document' => [
-        'label' => 'KILEA Assessment Document',
-        'required' => false
-    ],
-
-    'kplea_document' => [
-        'label' => 'KPLEA Assessment Document',
-        'required' => false
+        'required' => true
     ]
 
 ];
+
+// Additional documents for the 8-4-4 pathway.
+if ($educationPathway === '8-4-4') {
+
+    $documentFields['kcse_document'] = [
+        'label' => 'KCSE Certificate or Result Slip',
+        'required' => false
+    ];
+
+}
+
+// Documents for the CBC pathway.
+if ($educationPathway === 'CBC') {
+
+    $documentFields['kpsea_document'] = [
+        'label' => 'KPSEA Assessment Document',
+        'required' => false
+    ];
+
+    $documentFields['kjsea_document'] = [
+        'label' => 'KJSEA Assessment Document',
+        'required' => false
+    ];
+
+    $documentFields['kcbe_document'] = [
+        'label' => 'KCBE Assessment Document',
+        'required' => false
+    ];
+
+    $documentFields['kilea_document'] = [
+        'label' => 'KILEA Assessment Document',
+        'required' => false
+    ];
+
+    $documentFields['kplea_document'] = [
+        'label' => 'KPLEA Assessment Document',
+        'required' => false
+    ];
+
+}
+
+// Supporting document for other education pathways.
+if ($educationPathway === 'Other') {
+
+    $documentFields['other_education_document'] = [
+        'label' => 'Other Education Qualification Document',
+        'required' => false
+    ];
+
+}
+
+/*
+|--------------------------------------------------------------------------
+| FILE VALIDATION SETTINGS
+|--------------------------------------------------------------------------
+*/
 
 $allowedMimeTypes = [
     'application/pdf' => 'pdf',
@@ -176,6 +370,10 @@ $allowedMimeTypes = [
 $maximumFileSize = 5 * 1024 * 1024;
 
 $validatedUploads = [];
+
+$documentErrors = [];
+
+$finfo = new finfo(FILEINFO_MIME_TYPE);
 
 /*
 |--------------------------------------------------------------------------
@@ -190,27 +388,92 @@ foreach ($documentFields as $field => $settings) {
     // No file uploaded.
     if (
         !$file ||
+        !isset($file['error']) ||
         $file['error'] === UPLOAD_ERR_NO_FILE
     ) {
 
         if ($settings['required']) {
-            exit('Please upload: ' . $settings['label'] . '.');
+
+            $documentErrors[$field] =
+                'Please upload your ' . $settings['label'] . '.';
+
         }
 
         continue;
     }
 
-    // Check upload errors.
+    // Check upload error codes.
     if ($file['error'] !== UPLOAD_ERR_OK) {
 
-        if ($file['error'] === UPLOAD_ERR_INI_SIZE ||
-            $file['error'] === UPLOAD_ERR_FORM_SIZE) {
+        switch ($file['error']) {
 
-            exit($settings['label'] . ' exceeds the permitted upload size.');
+            case UPLOAD_ERR_INI_SIZE:
+            case UPLOAD_ERR_FORM_SIZE:
 
+                $documentErrors[$field] =
+                    $settings['label'] .
+                    ' is too large. The maximum allowed size is 5MB.';
+
+                break;
+
+            case UPLOAD_ERR_PARTIAL:
+
+                $documentErrors[$field] =
+                    'The upload of ' . $settings['label'] .
+                    ' was incomplete. Please select the file again.';
+
+                break;
+
+            case UPLOAD_ERR_NO_TMP_DIR:
+
+                $documentErrors[$field] =
+                    'The server could not process ' .
+                    $settings['label'] .
+                    '. Please try again later.';
+
+                break;
+
+            case UPLOAD_ERR_CANT_WRITE:
+
+                $documentErrors[$field] =
+                    'The server could not save ' .
+                    $settings['label'] .
+                    '. Please try again.';
+
+                break;
+
+            case UPLOAD_ERR_EXTENSION:
+
+                $documentErrors[$field] =
+                    'The upload of ' . $settings['label'] .
+                    ' was stopped by the server.';
+
+                break;
+
+            default:
+
+                $documentErrors[$field] =
+                    'There was a problem uploading ' .
+                    $settings['label'] .
+                    '. Please select the file again.';
+
+                break;
         }
 
-        exit('There was a problem uploading ' . $settings['label'] . '.');
+        continue;
+    }
+
+    // Confirm temporary upload path exists.
+    if (
+        empty($file['tmp_name']) ||
+        !is_uploaded_file($file['tmp_name'])
+    ) {
+
+        $documentErrors[$field] =
+            'Invalid upload detected for ' .
+            $settings['label'] . '. Please select the file again.';
+
+        continue;
     }
 
     // Validate file size.
@@ -218,30 +481,29 @@ foreach ($documentFields as $field => $settings) {
         $file['size'] <= 0 ||
         $file['size'] > $maximumFileSize
     ) {
-        exit($settings['label'] . ' must not exceed 5MB.');
-    }
 
-    // Confirm it is a genuine uploaded file.
-    if (!is_uploaded_file($file['tmp_name'])) {
-        exit('Invalid upload detected for ' . $settings['label'] . '.');
+        $documentErrors[$field] =
+            $settings['label'] .
+            ' must be a valid file not exceeding 5MB.';
+
+        continue;
     }
 
     // Detect actual MIME type.
-    $finfo = new finfo(FILEINFO_MIME_TYPE);
-
     $mimeType = $finfo->file($file['tmp_name']);
 
     if (!isset($allowedMimeTypes[$mimeType])) {
 
-        exit(
+        $documentErrors[$field] =
             $settings['label'] .
-            ' must be a PDF, JPG, JPEG or PNG file.'
-        );
+            ' must be a PDF, JPG, JPEG or PNG file.';
 
+        continue;
     }
 
     $extension = $allowedMimeTypes[$mimeType];
 
+    // Get safe original filename.
     $originalName = basename(
         str_replace('\\', '/', $file['name'])
     );
@@ -269,7 +531,8 @@ foreach ($documentFields as $field => $settings) {
 | CBC DOCUMENT VALIDATION
 |--------------------------------------------------------------------------
 |
-| CBC applicants must upload at least one relevant assessment document.
+| CBC applicants must upload at least one relevant assessment
+| document.
 |
 */
 
@@ -296,12 +559,22 @@ if ($educationPathway === 'CBC') {
 
     if (!$hasCbcDocument) {
 
-        exit(
-            'CBC applicants must upload at least one relevant ' .
-            'assessment document.'
-        );
+        $documentErrors['kpsea_document'] =
+            'Please upload at least one relevant CBC assessment document.';
 
     }
+
+}
+
+/*
+|--------------------------------------------------------------------------
+| RETURN TO APPLICATION FORM IF DOCUMENT ERRORS EXIST
+|--------------------------------------------------------------------------
+*/
+
+if (!empty($documentErrors)) {
+
+    returnToApplicationForm($documentErrors);
 
 }
 
@@ -386,6 +659,8 @@ if (!file_exists($htaccessPath)) {
 */
 
 $movedFiles = [];
+
+$failedDocumentField = null;
 
 try {
 
@@ -483,6 +758,8 @@ try {
             $destination
         )) {
 
+            $failedDocumentField = $field;
+
             throw new RuntimeException(
                 'Could not securely save ' .
                 $upload['label'] . '.'
@@ -519,6 +796,12 @@ try {
 
     $pdo->commit();
 
+    // Clear previous form errors and values.
+    unset(
+        $_SESSION['admission_errors'],
+        $_SESSION['admission_old']
+    );
+
     // Store confirmation for the success page.
     $_SESSION['application_number'] = $applicationNumber;
 
@@ -551,6 +834,23 @@ try {
         $e->getMessage()
     );
 
+    /*
+    |--------------------------------------------------------------------------
+    | SHOW FILE-SPECIFIC STORAGE ERROR
+    |--------------------------------------------------------------------------
+    */
+
+    if ($failedDocumentField !== null) {
+
+        returnToApplicationForm([
+            $failedDocumentField =>
+                'The server could not save this document. ' .
+                'Please select it again and retry.'
+        ]);
+
+    }
+
+    // Other database or system errors.
     exit(
         'Your application could not be submitted. ' .
         'Please try again or contact the college administrator.'

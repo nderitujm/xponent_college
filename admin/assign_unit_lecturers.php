@@ -1,3 +1,4 @@
+
 <?php
 require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/../config/database.php';
@@ -345,11 +346,6 @@ if (!in_array($selectedCourse, $validCourseIds, true)) {
 |--------------------------------------------------------------------------
 | RETRIEVE AVAILABLE COURSE UNITS
 |--------------------------------------------------------------------------
-| Only active course units that do not have an active lecturer assignment
-| are displayed.
-|
-| Deactivated assignments automatically make their units available again.
-|--------------------------------------------------------------------------
 */
 
 $units = [];
@@ -456,6 +452,8 @@ if ($selectedCourse > 0) {
 |--------------------------------------------------------------------------
 | RETRIEVE ALL LECTURER-UNIT ASSIGNMENTS
 |--------------------------------------------------------------------------
+| Only assignments belonging to active courses are displayed.
+|--------------------------------------------------------------------------
 */
 
 $assignments = $pdo->query("
@@ -477,8 +475,55 @@ $assignments = $pdo->query("
         ON cu.id = scua.course_unit_id
     INNER JOIN courses c
         ON c.id = cu.course_id
-    ORDER BY scua.created_at DESC, scua.id DESC
+    WHERE c.course_status = 'active'
+    ORDER BY
+        CASE LOWER(TRIM(COALESCE(cu.semester, '')))
+            WHEN 'semester 1' THEN 1
+            WHEN 'semester 2' THEN 2
+            WHEN 'semester 3' THEN 3
+            WHEN 'term 1' THEN 4
+            WHEN 'term 2' THEN 5
+            WHEN 'term 3' THEN 6
+            ELSE 7
+        END ASC,
+        scua.created_at DESC,
+        scua.id DESC
 ")->fetchAll(PDO::FETCH_ASSOC);
+
+/*
+|--------------------------------------------------------------------------
+| GROUP EXISTING ASSIGNMENTS BY SEMESTER OR TERM
+|--------------------------------------------------------------------------
+*/
+
+$groupedAssignments = [];
+
+foreach ($semesterGroups as $group) {
+    $groupedAssignments[$group] = [];
+}
+
+$otherAssignments = [];
+
+foreach ($assignments as $assignment) {
+
+    $assignmentSemester = trim($assignment['semester'] ?? '');
+
+    $matchedGroup = null;
+
+    foreach ($semesterGroups as $group) {
+
+        if (strcasecmp($assignmentSemester, $group) === 0) {
+            $matchedGroup = $group;
+            break;
+        }
+    }
+
+    if ($matchedGroup !== null) {
+        $groupedAssignments[$matchedGroup][] = $assignment;
+    } else {
+        $otherAssignments[] = $assignment;
+    }
+}
 
 ?>
 
@@ -687,6 +732,60 @@ $assignments = $pdo->query("
             border-radius: 5px;
         }
 
+        /* Semester and term group headings */
+        .assignment-group {
+            margin-top: 28px;
+            border: 1px solid #e1e5eb;
+            border-radius: 8px;
+            overflow: hidden;
+        }
+
+        .assignment-group-header {
+            background: #eaf0f6;
+            border-left: 5px solid #c99a24;
+            padding: 15px 18px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .assignment-group-header h3 {
+            margin: 0;
+            color: #10243a;
+            font-size: 17px;
+        }
+
+        .group-count {
+            background: #10243a;
+            color: white;
+            padding: 5px 11px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: bold;
+            white-space: nowrap;
+        }
+
+        .assignment-group .table-wrap {
+            padding: 0 12px 12px;
+        }
+
+        .assignment-group table {
+            margin-top: 12px;
+        }
+
+        .assignment-group table th {
+            background: #1b3b5c;
+        }
+
+        .no-assignments {
+            padding: 20px;
+            background: #f8fafc;
+            border-radius: 6px;
+            color: #64748b;
+            margin-top: 18px;
+        }
+
         @media(max-width: 750px) {
 
             .form-grid {
@@ -695,6 +794,11 @@ $assignments = $pdo->query("
 
             .container {
                 padding: 12px;
+            }
+
+            .assignment-group-header {
+                align-items: flex-start;
+                flex-direction: column;
             }
 
         }
@@ -957,7 +1061,7 @@ $assignments = $pdo->query("
 
     </div>
 
-    <!-- Assignments Table -->
+    <!-- Grouped Assignments -->
     <div class="panel">
 
         <h2>Existing Lecturer Unit Assignments</h2>
@@ -967,141 +1071,299 @@ $assignments = $pdo->query("
             <strong><?= count($assignments) ?></strong>
         </p>
 
-        <div class="table-wrap">
+        <?php if ($assignments): ?>
 
-            <table>
+            <?php foreach ($semesterGroups as $group): ?>
 
-                <thead>
+                <?php if (!empty($groupedAssignments[$group])): ?>
 
-                    <tr>
-                        <th>#</th>
-                        <th>Staff Number</th>
-                        <th>Lecturer</th>
-                        <th>Course</th>
-                        <th>Unit Code</th>
-                        <th>Unit Name</th>
-                        <th>Semester</th>
-                        <th>Assigned Date</th>
-                        <th>Status</th>
-                        <th>Action</th>
-                    </tr>
+                    <div class="assignment-group">
 
-                </thead>
+                        <div class="assignment-group-header">
 
-                <tbody>
+                            <h3>
+                                <?= e($group) ?> Lecturer Assignments
+                            </h3>
 
-                    <?php if ($assignments): ?>
+                            <span class="group-count">
+                                <?= count($groupedAssignments[$group]) ?>
+                                Assignment(s)
+                            </span>
 
-                        <?php foreach ($assignments as $index => $assignment): ?>
+                        </div>
 
-                            <tr>
+                        <div class="table-wrap">
 
-                                <td><?= $index + 1 ?></td>
+                            <table>
 
-                                <td>
-                                    <?= e($assignment['staff_number']) ?>
-                                </td>
+                                <thead>
 
-                                <td>
-                                    <?= e($assignment['full_name']) ?>
-                                </td>
+                                    <tr>
+                                        <th>#</th>
+                                        <th>Staff Number</th>
+                                        <th>Lecturer</th>
+                                        <th>Course</th>
+                                        <th>Unit Code</th>
+                                        <th>Unit Name</th>
+                                        <th>Assigned Date</th>
+                                        <th>Status</th>
+                                        <th>Action</th>
+                                    </tr>
 
-                                <td>
-                                    <?= e($assignment['course_name']) ?>
-                                </td>
+                                </thead>
 
-                                <td>
-                                    <?= e($assignment['unit_code']) ?>
-                                </td>
+                                <tbody>
 
-                                <td>
-                                    <?= e($assignment['unit_name']) ?>
-                                </td>
+                                    <?php foreach ($groupedAssignments[$group] as $index => $assignment): ?>
 
-                                <td>
-                                    <?= e($assignment['semester'] ?: 'Not specified') ?>
-                                </td>
+                                        <tr>
 
-                                <td>
-                                    <?= e($assignment['assigned_date']) ?>
-                                </td>
+                                            <td><?= $index + 1 ?></td>
 
-                                <td>
+                                            <td>
+                                                <?= e($assignment['staff_number']) ?>
+                                            </td>
 
-                                    <span class="badge <?= $assignment['assignment_status'] === 'Active'
-                                        ? 'badge-active'
-                                        : 'badge-inactive' ?>">
+                                            <td>
+                                                <?= e($assignment['full_name']) ?>
+                                            </td>
 
-                                        <?= e($assignment['assignment_status']) ?>
+                                            <td>
+                                                <?= e($assignment['course_name']) ?>
+                                            </td>
 
-                                    </span>
+                                            <td>
+                                                <?= e($assignment['unit_code']) ?>
+                                            </td>
 
-                                </td>
+                                            <td>
+                                                <?= e($assignment['unit_name']) ?>
+                                            </td>
 
-                                <td>
+                                            <td>
+                                                <?= e($assignment['assigned_date']) ?>
+                                            </td>
 
-                                    <form
-                                        method="POST"
-                                        action="assign_unit_lecturers.php"
-                                        onsubmit="return confirm('Are you sure you want to change this assignment status?');"
-                                    >
+                                            <td>
 
-                                        <input
-                                            type="hidden"
-                                            name="csrf_token"
-                                            value="<?= e($_SESSION['csrf_token']) ?>"
-                                        >
+                                                <span class="badge <?= $assignment['assignment_status'] === 'Active'
+                                                    ? 'badge-active'
+                                                    : 'badge-inactive' ?>">
 
-                                        <input
-                                            type="hidden"
-                                            name="action"
-                                            value="toggle_status"
-                                        >
+                                                    <?= e($assignment['assignment_status']) ?>
 
-                                        <input
-                                            type="hidden"
-                                            name="assignment_id"
-                                            value="<?= (int)$assignment['id'] ?>"
-                                        >
+                                                </span>
 
-                                        <button
-                                            type="submit"
-                                            class="btn <?= $assignment['assignment_status'] === 'Active'
-                                                ? 'btn-danger'
-                                                : 'btn-success' ?>"
-                                        >
+                                            </td>
 
-                                            <?= $assignment['assignment_status'] === 'Active'
-                                                ? 'Deactivate'
-                                                : 'Activate' ?>
+                                            <td>
 
-                                        </button>
+                                                <form
+                                                    method="POST"
+                                                    action="assign_unit_lecturers.php"
+                                                    onsubmit="return confirm('Are you sure you want to change this assignment status?');"
+                                                >
 
-                                    </form>
+                                                    <input
+                                                        type="hidden"
+                                                        name="csrf_token"
+                                                        value="<?= e($_SESSION['csrf_token']) ?>"
+                                                    >
 
-                                </td>
+                                                    <input
+                                                        type="hidden"
+                                                        name="action"
+                                                        value="toggle_status"
+                                                    >
 
-                            </tr>
+                                                    <input
+                                                        type="hidden"
+                                                        name="assignment_id"
+                                                        value="<?= (int)$assignment['id'] ?>"
+                                                    >
 
-                        <?php endforeach; ?>
+                                                    <button
+                                                        type="submit"
+                                                        class="btn <?= $assignment['assignment_status'] === 'Active'
+                                                            ? 'btn-danger'
+                                                            : 'btn-success' ?>"
+                                                    >
 
-                    <?php else: ?>
+                                                        <?= $assignment['assignment_status'] === 'Active'
+                                                            ? 'Deactivate'
+                                                            : 'Activate' ?>
 
-                        <tr>
+                                                    </button>
 
-                            <td colspan="10">
-                                No lecturer course unit assignments found.
-                            </td>
+                                                </form>
 
-                        </tr>
+                                            </td>
 
-                    <?php endif; ?>
+                                        </tr>
 
-                </tbody>
+                                    <?php endforeach; ?>
 
-            </table>
+                                </tbody>
 
-        </div>
+                            </table>
+
+                        </div>
+
+                    </div>
+
+                <?php endif; ?>
+
+            <?php endforeach; ?>
+
+            <!-- Assignments with an unrecognised or missing semester -->
+            <?php if (!empty($otherAssignments)): ?>
+
+                <div class="assignment-group">
+
+                    <div class="assignment-group-header">
+
+                        <h3>Other / Not Specified</h3>
+
+                        <span class="group-count">
+                            <?= count($otherAssignments) ?>
+                            Assignment(s)
+                        </span>
+
+                    </div>
+
+                    <div class="table-wrap">
+
+                        <table>
+
+                            <thead>
+
+                                <tr>
+                                    <th>#</th>
+                                    <th>Staff Number</th>
+                                    <th>Lecturer</th>
+                                    <th>Course</th>
+                                    <th>Unit Code</th>
+                                    <th>Unit Name</th>
+                                    <th>Semester</th>
+                                    <th>Assigned Date</th>
+                                    <th>Status</th>
+                                    <th>Action</th>
+                                </tr>
+
+                            </thead>
+
+                            <tbody>
+
+                                <?php foreach ($otherAssignments as $index => $assignment): ?>
+
+                                    <tr>
+
+                                        <td><?= $index + 1 ?></td>
+
+                                        <td>
+                                            <?= e($assignment['staff_number']) ?>
+                                        </td>
+
+                                        <td>
+                                            <?= e($assignment['full_name']) ?>
+                                        </td>
+
+                                        <td>
+                                            <?= e($assignment['course_name']) ?>
+                                        </td>
+
+                                        <td>
+                                            <?= e($assignment['unit_code']) ?>
+                                        </td>
+
+                                        <td>
+                                            <?= e($assignment['unit_name']) ?>
+                                        </td>
+
+                                        <td>
+                                            <?= e($assignment['semester'] ?: 'Not specified') ?>
+                                        </td>
+
+                                        <td>
+                                            <?= e($assignment['assigned_date']) ?>
+                                        </td>
+
+                                        <td>
+
+                                            <span class="badge <?= $assignment['assignment_status'] === 'Active'
+                                                ? 'badge-active'
+                                                : 'badge-inactive' ?>">
+
+                                                <?= e($assignment['assignment_status']) ?>
+
+                                            </span>
+
+                                        </td>
+
+                                        <td>
+
+                                            <form
+                                                method="POST"
+                                                action="assign_unit_lecturers.php"
+                                                onsubmit="return confirm('Are you sure you want to change this assignment status?');"
+                                            >
+
+                                                <input
+                                                    type="hidden"
+                                                    name="csrf_token"
+                                                    value="<?= e($_SESSION['csrf_token']) ?>"
+                                                >
+
+                                                <input
+                                                    type="hidden"
+                                                    name="action"
+                                                    value="toggle_status"
+                                                >
+
+                                                <input
+                                                    type="hidden"
+                                                    name="assignment_id"
+                                                    value="<?= (int)$assignment['id'] ?>"
+                                                >
+
+                                                <button
+                                                    type="submit"
+                                                    class="btn <?= $assignment['assignment_status'] === 'Active'
+                                                        ? 'btn-danger'
+                                                        : 'btn-success' ?>"
+                                                >
+
+                                                    <?= $assignment['assignment_status'] === 'Active'
+                                                        ? 'Deactivate'
+                                                        : 'Activate' ?>
+
+                                                </button>
+
+                                            </form>
+
+                                        </td>
+
+                                    </tr>
+
+                                <?php endforeach; ?>
+
+                            </tbody>
+
+                        </table>
+
+                    </div>
+
+                </div>
+
+            <?php endif; ?>
+
+        <?php else: ?>
+
+            <div class="no-assignments">
+                No lecturer course unit assignments found for active courses.
+            </div>
+
+        <?php endif; ?>
 
     </div>
 

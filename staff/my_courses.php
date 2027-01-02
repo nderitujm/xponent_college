@@ -1,8 +1,28 @@
 
 <?php
+
 require_once __DIR__ . '/auth.php';
 
-// Fetch courses assigned to the logged-in staff member
+$staffProfileId = (int)$_SESSION['staff_profile_id'];
+
+// ==========================================
+// MARK ACTIVE COURSE ASSIGNMENTS AS VIEWED
+// ==========================================
+
+$viewStmt = $pdo->prepare("
+    UPDATE staff_course_assignments
+    SET staff_viewed_at = NOW()
+    WHERE staff_id = ?
+      AND assignment_status = 'Active'
+      AND staff_viewed_at IS NULL
+");
+
+$viewStmt->execute([$staffProfileId]);
+
+// ==========================================
+// FETCH ACTIVE ASSIGNED COURSES
+// ==========================================
+
 $stmt = $pdo->prepare("
     SELECT
         sca.id AS assignment_id,
@@ -21,24 +41,34 @@ $stmt = $pdo->prepare("
     ORDER BY c.course_name ASC
 ");
 
-$stmt->execute([(int)$_SESSION['staff_profile_id']]);
-$courses = $stmt->fetchAll();
+$stmt->execute([$staffProfileId]);
 
-function e($value) {
-    return htmlspecialchars((string)($value ?? ''), ENT_QUOTES, 'UTF-8');
+$courses = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+// Escape output
+function e($value)
+{
+    return htmlspecialchars(
+        (string)($value ?? ''),
+        ENT_QUOTES,
+        'UTF-8'
+    );
 }
+
 ?>
 
 <!DOCTYPE html>
 <html lang="en">
 
 <head>
+
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
 <title>My Courses | Xponent College</title>
 
 <style>
+
 * {
     box-sizing: border-box;
 }
@@ -70,10 +100,15 @@ body {
     font-weight: bold;
 }
 
+.back:hover {
+    color: #b18416;
+}
+
 .course-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
     gap: 22px;
+    margin-top: 25px;
 }
 
 .course-card {
@@ -119,22 +154,29 @@ body {
     border-radius: 10px;
     text-align: center;
     color: #777;
+    margin-top: 25px;
 }
 
 @media(max-width: 600px) {
+
     .container {
         padding: 0 15px;
     }
+
 }
+
 </style>
 
 </head>
 
 <body>
-    <?php require_once __DIR__ . '/../includes/preloader.php'; ?>
+
+<?php require_once __DIR__ . '/../includes/preloader.php'; ?>
 
 <div class="header">
+
     <h2>XPONENT GLOBAL - STAFF PORTAL</h2>
+
 </div>
 
 <div class="container">
@@ -145,13 +187,20 @@ body {
 
     <h2>My Assigned Courses</h2>
 
-    <p>View the courses assigned to you by the college administration.</p>
+    <p>
+        View the courses assigned to you by the college administration.
+    </p>
 
     <?php if (empty($courses)): ?>
 
         <div class="empty">
+
             <h3>No Courses Assigned Yet</h3>
-            <p>Please contact the college administration for course allocation.</p>
+
+            <p>
+                Please contact the college administration for course allocation.
+            </p>
+
         </div>
 
     <?php else: ?>
@@ -162,13 +211,19 @@ body {
 
                 <div class="course-card">
 
-                    <h3><?= e($course['course_name']) ?></h3>
+                    <h3>
+                        <?= e($course['course_name']) ?>
+                    </h3>
 
                     <p>
-                        <?= e($course['course_description'] ?: 'No course description available.') ?>
+                        <?= e(
+                            $course['course_description']
+                            ?: 'No course description available.'
+                        ) ?>
                     </p>
 
                     <div class="course-info">
+
                         <p>
                             <strong>Category:</strong>
                             <?= e($course['course_category']) ?>
@@ -183,9 +238,12 @@ body {
                             <strong>Assigned Date:</strong>
                             <?= e($course['assigned_date']) ?>
                         </p>
+
                     </div>
 
-                    <span class="status">ACTIVE ASSIGNMENT</span>
+                    <span class="status">
+                        ACTIVE ASSIGNMENT
+                    </span>
 
                 </div>
 

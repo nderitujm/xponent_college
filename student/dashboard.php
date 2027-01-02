@@ -1,9 +1,25 @@
-
+```php
 <?php
 
 require_once __DIR__ . '/auth.php';
 
-// Get student profile and enrolled course
+// =====================================================
+// SECURE OUTPUT
+// =====================================================
+
+function e($value)
+{
+    return htmlspecialchars(
+        (string)($value ?? ''),
+        ENT_QUOTES,
+        'UTF-8'
+    );
+}
+
+// =====================================================
+// LOAD STUDENT PROFILE AND LATEST ENROLMENT
+// =====================================================
+
 $stmt = $pdo->prepare("
     SELECT
         sp.id AS student_profile_id,
@@ -30,20 +46,16 @@ $stmt = $pdo->prepare("
     LIMIT 1
 ");
 
-$stmt->execute([(int) $_SESSION['student_user_id']]);
+$stmt->execute([(int)$_SESSION['student_user_id']]);
+
 $student = $stmt->fetch(PDO::FETCH_ASSOC);
 
-// Secure output function
-function e($value)
-{
-    return htmlspecialchars(
-        (string) ($value ?? ''),
-        ENT_QUOTES,
-        'UTF-8'
-    );
-}
+// =====================================================
+// STUDENT DETAILS
+// =====================================================
 
 $studentName = $studentUser['full_name'] ?? 'Student';
+
 $initials = '';
 
 $nameParts = preg_split('/\s+/', trim($studentName));
@@ -52,23 +64,30 @@ foreach (array_slice($nameParts, 0, 2) as $part) {
     $initials .= strtoupper(substr($part, 0, 1));
 }
 
-// Default attendance values
+// =====================================================
+// DEFAULT STATISTICS
+// =====================================================
+
 $presentCount = 0;
 $absentCount = 0;
 $lateCount = 0;
 $excusedCount = 0;
+
 $attendanceRate = 0;
 $totalAttendance = 0;
 
-// Default announcement count
 $unreadAnnouncements = 0;
 
-// Get student attendance and announcement statistics
+// =====================================================
+// LOAD ATTENDANCE AND ANNOUNCEMENT STATISTICS
+// =====================================================
+
 if ($student && !empty($student['student_profile_id'])) {
 
-    $studentProfileId = (int) $student['student_profile_id'];
+    $studentProfileId = (int)$student['student_profile_id'];
 
     // ATTENDANCE STATISTICS
+
     $attendanceStmt = $pdo->prepare("
         SELECT
             COUNT(*) AS total_records,
@@ -111,15 +130,13 @@ if ($student && !empty($student['student_profile_id'])) {
 
     if ($attendance) {
 
-        $presentCount = (int) ($attendance['present_count'] ?? 0);
-        $absentCount = (int) ($attendance['absent_count'] ?? 0);
-        $lateCount = (int) ($attendance['late_count'] ?? 0);
-        $excusedCount = (int) ($attendance['excused_count'] ?? 0);
+        $presentCount = (int)($attendance['present_count'] ?? 0);
+        $absentCount = (int)($attendance['absent_count'] ?? 0);
+        $lateCount = (int)($attendance['late_count'] ?? 0);
+        $excusedCount = (int)($attendance['excused_count'] ?? 0);
 
         $totalAttendance = $presentCount + $absentCount + $lateCount;
 
-        // Present + Late count as attendance.
-        // Excused records are excluded.
         if ($totalAttendance > 0) {
 
             $attendanceRate = (
@@ -129,7 +146,8 @@ if ($student && !empty($student['student_profile_id'])) {
         }
     }
 
-    // INITIAL UNREAD ANNOUNCEMENT COUNT
+    // UNREAD ANNOUNCEMENTS
+
     $announcementStmt = $pdo->prepare("
         SELECT COUNT(*)
         FROM announcement_recipients ar
@@ -145,7 +163,7 @@ if ($student && !empty($student['student_profile_id'])) {
 
     $announcementStmt->execute([$studentProfileId]);
 
-    $unreadAnnouncements = (int) $announcementStmt->fetchColumn();
+    $unreadAnnouncements = (int)$announcementStmt->fetchColumn();
 }
 
 $attendanceRate = round($attendanceRate, 1);
@@ -160,7 +178,7 @@ $attendanceRate = round($attendanceRate, 1);
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-<title>Student Dashboard | Xponent Global</title>
+<title>Student Dashboard | XPONENT TECHNICAL TRAINING COLLEGE</title>
 
 <style>
 
@@ -168,6 +186,7 @@ $attendanceRate = round($attendanceRate, 1);
     --navy: #10243a;
     --navy-light: #193653;
     --gold: #c99a24;
+    --gold-light: #e1b94f;
     --background: #f3f5f9;
     --white: #ffffff;
     --text: #26364a;
@@ -193,7 +212,9 @@ body {
     min-height: 100vh;
 }
 
-/* SIDEBAR */
+/* =====================================================
+   SIDEBAR
+===================================================== */
 
 .sidebar {
     width: 255px;
@@ -217,7 +238,7 @@ body {
 
 .brand h2 {
     color: var(--gold);
-    font-size: 21px;
+    font-size: 19px;
     letter-spacing: 1px;
 }
 
@@ -239,12 +260,12 @@ body {
     display: flex;
     align-items: center;
     gap: 12px;
-    padding: 13px 14px;
-    margin-bottom: 6px;
+    padding: 12px 14px;
+    margin-bottom: 5px;
     color: #dce5ef;
     text-decoration: none;
     border-radius: 7px;
-    font-size: 14px;
+    font-size: 13px;
     transition: .2s;
 }
 
@@ -258,14 +279,13 @@ body {
 .nav-icon {
     width: 22px;
     text-align: center;
-    font-size: 17px;
+    font-size: 16px;
+    flex-shrink: 0;
 }
 
-/* ANNOUNCEMENT BADGE */
-
 .announcement-badge {
-    background: #e1b94f;
-    color: #10243a;
+    background: var(--gold-light);
+    color: var(--navy);
     min-width: 21px;
     height: 21px;
     padding: 0 6px;
@@ -303,7 +323,9 @@ body {
     background: rgba(255,255,255,.1);
 }
 
-/* MAIN CONTENT */
+/* =====================================================
+   MAIN CONTENT
+===================================================== */
 
 .main-content {
     margin-left: 255px;
@@ -311,13 +333,15 @@ body {
     min-width: 0;
 }
 
-/* TOPBAR */
+/* =====================================================
+   TOPBAR
+===================================================== */
 
 .topbar {
-    height: 75px;
+    min-height: 75px;
     background: var(--white);
     border-bottom: 1px solid var(--border);
-    padding: 0 35px;
+    padding: 12px 35px;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -365,7 +389,6 @@ body {
 .avatar-link:hover .avatar {
     background: var(--gold);
     color: var(--navy);
-    cursor: pointer;
     transform: scale(1.05);
 }
 
@@ -386,7 +409,9 @@ body {
     margin-top: 4px;
 }
 
-/* CONTENT AREA */
+/* =====================================================
+   CONTENT
+===================================================== */
 
 .content {
     padding: 32px 35px;
@@ -441,7 +466,9 @@ body {
     margin-top: 18px;
 }
 
-/* SECTION HEADINGS */
+/* =====================================================
+   SECTION HEADINGS
+===================================================== */
 
 .section-heading {
     display: flex;
@@ -462,7 +489,9 @@ body {
     margin-top: 5px;
 }
 
-/* ACADEMIC CARDS */
+/* =====================================================
+   ACADEMIC CARDS
+===================================================== */
 
 .academic-grid {
     display: grid;
@@ -528,7 +557,9 @@ body {
     font-size: 12px;
 }
 
-/* ATTENDANCE OVERVIEW */
+/* =====================================================
+   ATTENDANCE
+===================================================== */
 
 .attendance-panel {
     background: white;
@@ -642,21 +673,10 @@ body {
     font-size: 11px;
 }
 
-.attendance-stat.present .stat-icon {
-    color: #16834a;
-}
-
-.attendance-stat.absent .stat-icon {
-    color: #c43e46;
-}
-
-.attendance-stat.late .stat-icon {
-    color: #b17b10;
-}
-
-.attendance-stat.excused .stat-icon {
-    color: #315d9b;
-}
+.attendance-stat.present .stat-icon { color: #16834a; }
+.attendance-stat.absent .stat-icon { color: #c43e46; }
+.attendance-stat.late .stat-icon { color: #b17b10; }
+.attendance-stat.excused .stat-icon { color: #315d9b; }
 
 .attendance-empty {
     background: #fff8e8;
@@ -669,7 +689,9 @@ body {
     margin-top: 15px;
 }
 
-/* INFORMATION PANELS */
+/* =====================================================
+   INFORMATION PANELS
+===================================================== */
 
 .information-grid {
     display: grid;
@@ -725,9 +747,7 @@ body {
     color: white;
 }
 
-.course-panel h2 {
-    color: white;
-}
+.course-panel h2 { color: white; }
 
 .course-icon {
     width: 52px;
@@ -762,7 +782,9 @@ body {
     line-height: 2;
 }
 
-/* QUICK ACCESS */
+/* =====================================================
+   QUICK ACCESS
+===================================================== */
 
 .quick-access {
     display: grid;
@@ -781,11 +803,13 @@ body {
     gap: 16px;
     text-decoration: none;
     transition: .2s;
+    min-width: 0;
 }
 
 .quick-card:hover {
     border-color: var(--gold);
     transform: translateY(-2px);
+    box-shadow: 0 5px 14px rgba(16,36,58,.06);
 }
 
 .quick-icon {
@@ -818,7 +842,9 @@ body {
     margin-top: 6px;
 }
 
-/* EMPTY STATE */
+/* =====================================================
+   EMPTY STATE
+===================================================== */
 
 .empty {
     background: #fff8e8;
@@ -830,7 +856,9 @@ body {
     font-size: 13px;
 }
 
-/* FOOTER */
+/* =====================================================
+   FOOTER
+===================================================== */
 
 .footer {
     padding: 25px 35px;
@@ -841,7 +869,9 @@ body {
     background: white;
 }
 
-/* MOBILE MENU */
+/* =====================================================
+   MOBILE MENU
+===================================================== */
 
 .menu-toggle {
     display: none;
@@ -858,7 +888,9 @@ body {
     display: none;
 }
 
-/* RESPONSIVE */
+/* =====================================================
+   RESPONSIVE DESIGN
+===================================================== */
 
 @media(max-width: 1200px) {
 
@@ -869,7 +901,6 @@ body {
     .attendance-rate-card {
         grid-column: 1 / -1;
     }
-
 }
 
 @media(max-width: 1050px) {
@@ -881,7 +912,6 @@ body {
     .information-grid {
         grid-template-columns: 1fr;
     }
-
 }
 
 @media(max-width: 768px) {
@@ -909,7 +939,7 @@ body {
     }
 
     .topbar {
-        padding: 0 18px;
+        padding: 12px 18px;
     }
 
     .menu-toggle {
@@ -931,19 +961,12 @@ body {
     .attendance-rate-card {
         grid-column: 1 / -1;
     }
-
 }
 
 @media(max-width: 520px) {
 
-    .academic-grid {
-        grid-template-columns: 1fr;
-    }
-
-    .quick-access {
-        grid-template-columns: 1fr;
-    }
-
+    .academic-grid,
+    .quick-access,
     .details-grid {
         grid-template-columns: 1fr;
     }
@@ -971,7 +994,6 @@ body {
     .attendance-rate-card {
         grid-column: 1 / -1;
     }
-
 }
 
 </style>
@@ -984,12 +1006,14 @@ body {
 
 <div class="dashboard-layout">
 
-    <!-- SIDEBAR -->
+    <!-- =================================================
+         SIDEBAR
+    ================================================== -->
 
     <aside class="sidebar" id="sidebar">
 
         <div class="brand">
-            <h2>XPONENT GLOBAL</h2>
+            <h2>XPONENT TECHNICAL</h2>
             <p>Student Management Portal</p>
         </div>
 
@@ -1017,19 +1041,40 @@ body {
             My Units
         </a>
 
-        <a href="attendance.php" class="nav-link">
-            <span class="nav-icon">◷</span>
-            Attendance
-        </a>
-
         <a href="timetable.php" class="nav-link">
             <span class="nav-icon">▤</span>
             Timetable
         </a>
 
+        <!-- LEARNING AND ASSESSMENTS -->
+
+        <div class="sidebar-label">LEARNING &amp; ASSESSMENTS</div>
+
+        <a href="learning_materials.php" class="nav-link">
+            <span class="nav-icon">📚</span>
+            Learning Materials
+        </a>
+
+        <a href="takeaway_cats.php" class="nav-link">
+            <span class="nav-icon">📝</span>
+            Takeaway CATs
+        </a>
+
+        <a href="online_cats.php" class="nav-link">
+            <span class="nav-icon">💻</span>
+            Online CATs
+        </a>
+
+        <!-- CAT RESULTS LINK REMOVED FROM SIDEBAR -->
+
+        <!-- STUDENT SERVICES -->
+
         <div class="sidebar-label">STUDENT SERVICES</div>
 
-        <!-- ANNOUNCEMENTS -->
+        <a href="attendance.php" class="nav-link">
+            <span class="nav-icon">◷</span>
+            Attendance
+        </a>
 
         <a href="announcements.php" class="nav-link">
 
@@ -1062,13 +1107,15 @@ body {
 
     </aside>
 
+    <div
+        class="sidebar-overlay"
+        id="sidebarOverlay"
+        onclick="toggleSidebar()"
+    ></div>
 
-    <div class="sidebar-overlay"
-         id="sidebarOverlay"
-         onclick="toggleSidebar()"></div>
-
-
-    <!-- MAIN CONTENT -->
+    <!-- =================================================
+         MAIN CONTENT
+    ================================================== -->
 
     <div class="main-content">
 
@@ -1076,30 +1123,33 @@ body {
 
             <div style="display:flex; align-items:center; gap:14px;">
 
-                <button class="menu-toggle"
-                        type="button"
-                        onclick="toggleSidebar()">
+                <button
+                    class="menu-toggle"
+                    type="button"
+                    onclick="toggleSidebar()"
+                    aria-label="Open navigation menu"
+                >
                     ☰
                 </button>
 
                 <div class="topbar-title">
                     <h3>Student Dashboard</h3>
-                    <p>Xponent Global Technical Training College</p>
+                    <p>XPONENT TECHNICAL TRAINING COLLEGE</p>
                 </div>
 
             </div>
 
             <div class="topbar-profile">
 
-                <a href="profile.php"
-                   class="avatar-link"
-                   title="View and manage your profile"
-                   aria-label="Open My Profile">
-
+                <a
+                    href="profile.php"
+                    class="avatar-link"
+                    title="View and manage your profile"
+                    aria-label="Open My Profile"
+                >
                     <div class="avatar">
                         <?= e($initials) ?>
                     </div>
-
                 </a>
 
                 <div class="profile-info">
@@ -1111,10 +1161,11 @@ body {
 
         </header>
 
-
         <main class="content">
 
-            <!-- WELCOME -->
+            <!-- =================================================
+                 WELCOME
+            ================================================== -->
 
             <section class="welcome-section">
 
@@ -1123,31 +1174,29 @@ body {
                 </h1>
 
                 <p>
-                    Welcome to your student portal. Here you can
-                    access your academic information, examination
-                    results and other college services.
+                    Welcome to your student portal. Access your academic
+                    information, learning materials, CAT assessments,
+                    examination results and other college services.
                 </p>
 
                 <span class="welcome-badge">
-                    XPONENT GLOBAL STUDENT PORTAL
+                    XPONENT TECHNICAL TRAINING COLLEGE STUDENT PORTAL
                 </span>
 
             </section>
 
-
             <?php if ($student): ?>
 
-                <!-- ACADEMIC OVERVIEW -->
+                <!-- =================================================
+                     ACADEMIC OVERVIEW
+                ================================================== -->
 
                 <div class="section-heading">
-
                     <div>
                         <h2>Academic Overview</h2>
                         <p>Your current enrolment information.</p>
                     </div>
-
                 </div>
-
 
                 <section class="academic-grid">
 
@@ -1161,7 +1210,6 @@ body {
                         </div>
                     </div>
 
-
                     <div class="academic-card">
                         <div class="card-top">
                             <div class="card-icon">▣</div>
@@ -1171,7 +1219,6 @@ body {
                             <?= e($student['course_name'] ?: 'Not assigned') ?>
                         </div>
                     </div>
-
 
                     <div class="academic-card">
                         <div class="card-top">
@@ -1183,7 +1230,6 @@ body {
                         </div>
                     </div>
 
-
                     <div class="academic-card">
                         <div class="card-top">
                             <div class="card-icon">◷</div>
@@ -1194,7 +1240,6 @@ body {
                         </div>
                     </div>
 
-
                     <div class="academic-card">
                         <div class="card-top">
                             <div class="card-icon">▧</div>
@@ -1204,7 +1249,6 @@ body {
                             <?= e($student['semester'] ?: 'Not assigned') ?>
                         </div>
                     </div>
-
 
                     <div class="academic-card">
                         <div class="card-top">
@@ -1220,18 +1264,16 @@ body {
 
                 </section>
 
-
-                <!-- ATTENDANCE OVERVIEW -->
+                <!-- =================================================
+                     ATTENDANCE OVERVIEW
+                ================================================== -->
 
                 <div class="section-heading">
-
                     <div>
                         <h2>Attendance Overview</h2>
                         <p>Monitor your attendance performance.</p>
                     </div>
-
                 </div>
-
 
                 <section class="attendance-panel">
 
@@ -1250,11 +1292,9 @@ body {
 
                     </div>
 
-
                     <div class="attendance-overview">
 
                         <div class="attendance-rate-card">
-
                             <span>Overall Attendance Rate</span>
 
                             <h3>
@@ -1264,9 +1304,7 @@ body {
                             <div class="attendance-progress">
                                 <div></div>
                             </div>
-
                         </div>
-
 
                         <div class="attendance-stat present">
                             <div class="stat-icon">✓</div>
@@ -1274,20 +1312,17 @@ body {
                             <p>Present</p>
                         </div>
 
-
                         <div class="attendance-stat absent">
                             <div class="stat-icon">✕</div>
                             <h3><?= $absentCount ?></h3>
                             <p>Absent</p>
                         </div>
 
-
                         <div class="attendance-stat late">
                             <div class="stat-icon">◷</div>
                             <h3><?= $lateCount ?></h3>
                             <p>Late</p>
                         </div>
-
 
                         <div class="attendance-stat excused">
                             <div class="stat-icon">✓</div>
@@ -1297,21 +1332,24 @@ body {
 
                     </div>
 
-
                     <?php if ($totalAttendance === 0): ?>
 
                         <div class="attendance-empty">
+
                             <strong>No attendance records yet.</strong>
+
                             Your attendance summary will appear here once
                             your lecturers begin recording attendance.
+
                         </div>
 
                     <?php endif; ?>
 
                 </section>
 
-
-                <!-- STUDENT INFORMATION -->
+                <!-- =================================================
+                     STUDENT INFORMATION
+                ================================================== -->
 
                 <div class="section-heading">
                     <div>
@@ -1319,7 +1357,6 @@ body {
                         <p>Your registered personal details.</p>
                     </div>
                 </div>
-
 
                 <section class="information-grid">
 
@@ -1373,7 +1410,6 @@ body {
 
                     </div>
 
-
                     <!-- COURSE INFORMATION -->
 
                     <div class="panel course-panel">
@@ -1387,8 +1423,8 @@ body {
                         </h3>
 
                         <p>
-                            Your academic programme at Xponent Global
-                            Technical Training College.
+                            Your academic programme at XPONENT TECHNICAL
+                            TRAINING COLLEGE.
                         </p>
 
                         <div class="course-meta">
@@ -1414,18 +1450,16 @@ body {
 
                 </section>
 
-
-                <!-- QUICK ACCESS -->
+                <!-- =================================================
+                     QUICK ACCESS
+                ================================================== -->
 
                 <div class="section-heading">
-
                     <div>
                         <h2>Quick Access</h2>
                         <p>Access your important student services.</p>
                     </div>
-
                 </div>
-
 
                 <section class="quick-access">
 
@@ -1435,6 +1469,7 @@ body {
 
                         <div>
                             <h3>Examination Results</h3>
+
                             <p>
                                 View your published examination results
                                 and print result slips.
@@ -1443,13 +1478,13 @@ body {
 
                     </a>
 
-
                     <a href="my_course.php" class="quick-card">
 
                         <div class="quick-icon">🎓</div>
 
                         <div>
                             <h3>My Course</h3>
+
                             <p>
                                 View your enrolled programme, course
                                 duration and academic details.
@@ -1458,21 +1493,67 @@ body {
 
                     </a>
 
-
                     <a href="my_units.php" class="quick-card">
 
                         <div class="quick-icon">📚</div>
 
                         <div>
                             <h3>My Units</h3>
+
                             <p>
-                                View the course units you are
-                                registered to study.
+                                View the course units you are registered
+                                to study.
                             </p>
                         </div>
 
                     </a>
 
+                    <a href="learning_materials.php" class="quick-card">
+
+                        <div class="quick-icon">📖</div>
+
+                        <div>
+                            <h3>Learning Materials</h3>
+
+                            <p>
+                                Access and download reading materials,
+                                notes, presentations and other resources
+                                uploaded by your lecturers.
+                            </p>
+                        </div>
+
+                    </a>
+
+                    <a href="takeaway_cats.php" class="quick-card">
+
+                        <div class="quick-icon">📝</div>
+
+                        <div>
+                            <h3>Takeaway CATs</h3>
+
+                            <p>
+                                View and download CAT assignments provided
+                                by your lecturers.
+                            </p>
+                        </div>
+
+                    </a>
+
+                    <a href="online_cats.php" class="quick-card">
+
+                        <div class="quick-icon">💻</div>
+
+                        <div>
+                            <h3>Online CATs</h3>
+
+                            <p>
+                                View available online CAT examinations,
+                                follow their instructions and submit
+                                your answers online.
+                            </p>
+                        </div>
+
+                    </a>
 
                     <a href="attendance.php" class="quick-card">
 
@@ -1480,14 +1561,14 @@ body {
 
                         <div>
                             <h3>My Attendance</h3>
+
                             <p>
-                                View your attendance records and
-                                monitor your attendance performance.
+                                View your attendance records and monitor
+                                your attendance performance.
                             </p>
                         </div>
 
                     </a>
-
 
                     <a href="timetable.php" class="quick-card">
 
@@ -1495,28 +1576,27 @@ body {
 
                         <div>
                             <h3>My Timetable</h3>
+
                             <p>
-                                View your scheduled lessons,
-                                class times, rooms and lecturers.
+                                View your scheduled lessons, class times,
+                                rooms and lecturers.
                             </p>
                         </div>
 
                     </a>
-
-
-                    <!-- COLLEGE ANNOUNCEMENTS -->
 
                     <a href="announcements.php" class="quick-card">
 
                         <div class="quick-icon">📢</div>
 
                         <div>
+
                             <h3>College Announcements</h3>
 
                             <p>
-                                Read important college notices,
-                                lecturer updates, academic information
-                                and urgent announcements.
+                                Read important college notices, lecturer
+                                updates, academic information and urgent
+                                announcements.
 
                                 <strong
                                     id="announcementQuickCount"
@@ -1532,11 +1612,12 @@ body {
                                 >
                                     You have no unread announcements.
                                 </span>
+
                             </p>
+
                         </div>
 
                     </a>
-
 
                     <a href="fee_statements.php" class="quick-card">
 
@@ -1544,6 +1625,7 @@ body {
 
                         <div>
                             <h3>Fee Statements</h3>
+
                             <p>
                                 View your invoices, payments and
                                 outstanding fee balance.
@@ -1553,7 +1635,6 @@ body {
                     </a>
 
                 </section>
-
 
             <?php else: ?>
 
@@ -1572,10 +1653,10 @@ body {
 
         </main>
 
-
         <footer class="footer">
 
-            &copy; <?= date('Y') ?> Xponent Global Technical Training College.
+            &copy; <?= date('Y') ?>
+            XPONENT TECHNICAL TRAINING COLLEGE.
             All rights reserved.
 
         </footer>
@@ -1584,25 +1665,29 @@ body {
 
 </div>
 
-
-<!-- MOBILE SIDEBAR -->
+<!-- =====================================================
+     MOBILE SIDEBAR
+===================================================== -->
 
 <script>
 
 function toggleSidebar() {
 
     const sidebar = document.getElementById('sidebar');
+
     const overlay = document.getElementById('sidebarOverlay');
 
     sidebar.classList.toggle('open');
+
     overlay.classList.toggle('show');
 
 }
 
 </script>
 
-
-<!-- STUDENT DASHBOARD SCROLL POSITION RESTORATION -->
+<!-- =====================================================
+     DASHBOARD SCROLL RESTORATION
+===================================================== -->
 
 <script>
 
@@ -1613,14 +1698,13 @@ function toggleSidebar() {
     const storageKey = 'xponent_student_dashboard_scroll';
 
     let restorePosition = false;
+
     let scrollSaveTimeout = null;
 
-    // Let this script control scroll restoration.
     if ('scrollRestoration' in history) {
         history.scrollRestoration = 'manual';
     }
 
-    // Save the current dashboard scroll position.
     function saveScrollPosition() {
 
         try {
@@ -1641,7 +1725,6 @@ function toggleSidebar() {
 
     }
 
-    // Restore the saved dashboard scroll position.
     function restoreScrollPosition() {
 
         if (!restorePosition) {
@@ -1655,11 +1738,6 @@ function toggleSidebar() {
             savedPosition = sessionStorage.getItem(storageKey);
 
         } catch (error) {
-
-            console.error(
-                'Unable to retrieve student dashboard scroll position:',
-                error
-            );
 
             return;
 
@@ -1675,7 +1753,6 @@ function toggleSidebar() {
             return;
         }
 
-        // Wait until the page layout is rendered.
         requestAnimationFrame(function () {
 
             requestAnimationFrame(function () {
@@ -1692,7 +1769,6 @@ function toggleSidebar() {
 
     }
 
-    // Determine whether this dashboard should restore its position.
     function detectNavigation() {
 
         const navigationEntry =
@@ -1724,7 +1800,6 @@ function toggleSidebar() {
 
     detectNavigation();
 
-    // Save position before opening another student portal page.
     document.addEventListener('click', function (event) {
 
         const link = event.target.closest('a');
@@ -1733,7 +1808,6 @@ function toggleSidebar() {
             return;
         }
 
-        // Ignore modified clicks and new-tab navigation.
         if (
             event.ctrlKey ||
             event.metaKey ||
@@ -1758,23 +1832,11 @@ function toggleSidebar() {
             return;
         }
 
-        // Clear saved dashboard position when logging out.
-        if (
-            link.href.includes('logout.php')
-        ) {
+        if (link.href.includes('logout.php')) {
 
             try {
-
                 sessionStorage.removeItem(storageKey);
-
-            } catch (error) {
-
-                console.error(
-                    'Unable to clear student dashboard scroll position:',
-                    error
-                );
-
-            }
+            } catch (error) {}
 
             return;
         }
@@ -1794,7 +1856,6 @@ function toggleSidebar() {
 
         }
 
-        // Save only for navigation inside the student portal.
         if (
             destination.origin === window.location.origin &&
             destination.pathname.includes('/student/')
@@ -1806,7 +1867,6 @@ function toggleSidebar() {
 
     });
 
-    // Keep the saved position updated while scrolling.
     window.addEventListener('scroll', function () {
 
         clearTimeout(scrollSaveTimeout);
@@ -1819,21 +1879,18 @@ function toggleSidebar() {
 
     }, { passive: true });
 
-    // Save position before the current page unloads.
     window.addEventListener('beforeunload', function () {
 
         saveScrollPosition();
 
     });
 
-    // Restore after normal page loading.
     window.addEventListener('load', function () {
 
         restoreScrollPosition();
 
     });
 
-    // Handle browser back/forward and BFCache restoration.
     window.addEventListener('pageshow', function (event) {
 
         if (event.persisted) {
@@ -1848,8 +1905,9 @@ function toggleSidebar() {
 
 </script>
 
-
-<!-- LIVE ANNOUNCEMENT NOTIFICATIONS -->
+<!-- =====================================================
+     LIVE ANNOUNCEMENT NOTIFICATIONS
+===================================================== -->
 
 <script>
 
@@ -1857,9 +1915,11 @@ document.addEventListener('DOMContentLoaded', function () {
 
     const badge = document.getElementById('announcementBadge');
 
-    const quickCount = document.getElementById('announcementQuickCount');
+    const quickCount =
+        document.getElementById('announcementQuickCount');
 
-    const quickEmpty = document.getElementById('announcementQuickEmpty');
+    const quickEmpty =
+        document.getElementById('announcementQuickEmpty');
 
     let isChecking = false;
 
@@ -1873,34 +1933,43 @@ document.addEventListener('DOMContentLoaded', function () {
 
         try {
 
-            const response = await fetch('unread_announcement_count.php', {
-                method: 'GET',
-                cache: 'no-store',
-                credentials: 'same-origin',
-                headers: {
-                    'Accept': 'application/json'
+            const response = await fetch(
+                'unread_announcement_count.php',
+                {
+                    method: 'GET',
+                    cache: 'no-store',
+                    credentials: 'same-origin',
+                    headers: {
+                        'Accept': 'application/json'
+                    }
                 }
-            });
+            );
 
             if (!response.ok) {
-                throw new Error('Unable to retrieve notification count.');
+                throw new Error(
+                    'Unable to retrieve notification count.'
+                );
             }
 
             const data = await response.json();
 
             if (!data.success) {
-                throw new Error('Notification update was unsuccessful.');
+                throw new Error(
+                    'Notification update was unsuccessful.'
+                );
             }
 
-            const count = Math.max(0, Number(data.unread) || 0);
+            const count = Math.max(
+                0,
+                Number(data.unread) || 0
+            );
 
             if (count > 0) {
 
-                // Update sidebar notification badge.
                 badge.textContent = count > 99 ? '99+' : count;
+
                 badge.style.display = 'inline-flex';
 
-                // Update quick access notification text.
                 quickCount.textContent =
                     'You have ' + count +
                     ' unread announcement' +
@@ -1912,10 +1981,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
             } else {
 
-                // Hide notification badge.
                 badge.style.display = 'none';
 
-                // Update quick access message.
                 quickCount.style.display = 'none';
 
                 quickEmpty.style.display = 'inline';
@@ -1924,7 +1991,6 @@ document.addEventListener('DOMContentLoaded', function () {
 
         } catch (error) {
 
-            // Preserve the last successfully displayed count.
             console.error(
                 'Live announcement notification error:',
                 error
@@ -1938,10 +2004,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
     }
 
-    // Check immediately when dashboard loads.
     updateAnnouncementCount();
 
-    // Check again every 10 seconds.
     setInterval(updateAnnouncementCount, 10000);
 
 });
@@ -1950,3 +2014,4 @@ document.addEventListener('DOMContentLoaded', function () {
 
 </body>
 </html>
+```

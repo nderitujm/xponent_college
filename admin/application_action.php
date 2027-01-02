@@ -131,10 +131,6 @@ try {
     |--------------------------------------------------------------------------
     | PREVENT CHANGES TO FINAL APPLICATION DECISIONS
     |--------------------------------------------------------------------------
-    |
-    | Once an application is approved or rejected, it cannot be processed
-    | again through this action handler.
-    |
     */
 
     $currentStatus = $application['application_status'] ?? 'pending';
@@ -176,7 +172,6 @@ try {
     if ($newStatus === 'rejected') {
 
         $submittedReasons = $_POST['rejection_reasons'] ?? [];
-
         $submittedComments = $_POST['admin_comments'] ?? '';
 
         if (!is_array($submittedReasons)) {
@@ -210,7 +205,6 @@ try {
                 );
             }
 
-            // Avoid duplicate reasons.
             if (!in_array($reason, $selectedRejectionReasons, true)) {
                 $selectedRejectionReasons[] = $reason;
             }
@@ -272,7 +266,6 @@ try {
             ? trim($application['national_id'])
             : null;
 
-        // Get intake month.
         $intakeMonth = !empty($application['intake'])
             ? trim($application['intake'])
             : null;
@@ -283,7 +276,12 @@ try {
 
         $academicYear = date('Y');
 
-        // Check whether an account already exists.
+        /*
+        |--------------------------------------------------------------------------
+        | CHECK EXISTING ACCOUNT
+        |--------------------------------------------------------------------------
+        */
+
         $userCheck = $pdo->prepare("
             SELECT id, role
             FROM users
@@ -374,7 +372,6 @@ try {
             $studentId = (int)$profile['id'];
             $admissionNumber = $profile['admission_number'];
 
-            // Update existing student profile.
             $updateProfile = $pdo->prepare("
                 UPDATE student_profiles
                 SET
@@ -393,7 +390,6 @@ try {
 
         } else {
 
-            // Generate admission number.
             $admissionNumber = 'XGTTC/' .
                 date('Y') . '/' .
                 str_pad(
@@ -403,7 +399,6 @@ try {
                     STR_PAD_LEFT
                 );
 
-            // Create student profile.
             $createProfile = $pdo->prepare("
                 INSERT INTO student_profiles
                     (
@@ -542,7 +537,7 @@ try {
         $applicationId
     ]);
 
-    // Commit all database changes BEFORE sending email.
+    // Commit database changes before sending email.
     $pdo->commit();
 
     /*
@@ -571,13 +566,14 @@ try {
             $mail = new PHPMailer\PHPMailer\PHPMailer(true);
 
             $mail->isSMTP();
-            $mail->Host       = $mailConfig['host'];
-            $mail->SMTPAuth   = true;
-            $mail->Username   = $mailConfig['username'];
-            $mail->Password   = $mailConfig['password'];
-            $mail->SMTPSecure = PHPMailer\PHPMailer\PHPMailer::ENCRYPTION_STARTTLS;
-            $mail->Port       = (int)$mailConfig['port'];
-            $mail->CharSet    = 'UTF-8';
+            $mail->Host = $mailConfig['host'];
+            $mail->SMTPAuth = true;
+            $mail->Username = $mailConfig['username'];
+            $mail->Password = $mailConfig['password'];
+            $mail->SMTPSecure =
+                PHPMailer\PHPMailer\PHPMailer::ENCRYPTION_STARTTLS;
+            $mail->Port = (int)$mailConfig['port'];
+            $mail->CharSet = 'UTF-8';
 
             $mail->setFrom(
                 $mailConfig['from_email'],
@@ -616,7 +612,8 @@ try {
 
             $mail->isHTML(true);
 
-            $mail->Subject = 'Admission Approval - Xponent Global Technical Training College';
+            $mail->Subject =
+                'Admission Approval - Xponent  Technical Training College';
 
             if ($accountCreated) {
 
@@ -630,7 +627,7 @@ try {
                     <div style='font-family:Arial,sans-serif;max-width:650px;margin:auto;color:#263445;line-height:1.7;'>
                         <div style='background:#10243a;padding:25px;text-align:center;'>
                             <h2 style='color:#e1b94f;margin:0;'>
-                                XPONENT GLOBAL
+                                XPONENT 
                             </h2>
                             <p style='color:white;margin:5px 0 0;'>
                                 TECHNICAL TRAINING COLLEGE
@@ -643,7 +640,7 @@ try {
                             <p>
                                 Your admission application has been
                                 <strong style='color:green;'>approved</strong>.
-                                Welcome to Xponent Global Technical Training College.
+                                Welcome to Xponent  Technical Training College.
                             </p>
 
                             <h3>Your Admission Details</h3>
@@ -651,7 +648,6 @@ try {
                             <p>
                                 <strong>Admission Number:</strong>
                                 {$safeAdmission}<br>
-
                                 <strong>Registered Email:</strong>
                                 {$safeEmail}
                             </p>
@@ -692,7 +688,7 @@ try {
                             <p>
                                 Regards,<br>
                                 <strong>Admissions Office</strong><br>
-                                Xponent Global Technical Training College
+                                Xponent  Technical Training College
                             </p>
                         </div>
 
@@ -720,7 +716,7 @@ try {
                     <div style='font-family:Arial,sans-serif;max-width:650px;margin:auto;color:#263445;line-height:1.7;'>
                         <div style='background:#10243a;padding:25px;text-align:center;'>
                             <h2 style='color:#e1b94f;margin:0;'>
-                                XPONENT GLOBAL
+                                XPONENT 
                             </h2>
                             <p style='color:white;'>TECHNICAL TRAINING COLLEGE</p>
                         </div>
@@ -759,7 +755,7 @@ try {
                             <p>
                                 Regards,<br>
                                 <strong>Admissions Office</strong><br>
-                                Xponent Global Technical Training College
+                                Xponent  Technical Training College
                             </p>
                         </div>
                     </div>
@@ -805,13 +801,14 @@ try {
             $mail = new PHPMailer\PHPMailer\PHPMailer(true);
 
             $mail->isSMTP();
-            $mail->Host       = $mailConfig['host'];
-            $mail->SMTPAuth   = true;
-            $mail->Username   = $mailConfig['username'];
-            $mail->Password   = $mailConfig['password'];
-            $mail->SMTPSecure = PHPMailer\PHPMailer\PHPMailer::ENCRYPTION_STARTTLS;
-            $mail->Port       = (int)$mailConfig['port'];
-            $mail->CharSet    = 'UTF-8';
+            $mail->Host = $mailConfig['host'];
+            $mail->SMTPAuth = true;
+            $mail->Username = $mailConfig['username'];
+            $mail->Password = $mailConfig['password'];
+            $mail->SMTPSecure =
+                PHPMailer\PHPMailer\PHPMailer::ENCRYPTION_STARTTLS;
+            $mail->Port = (int)$mailConfig['port'];
+            $mail->CharSet = 'UTF-8';
 
             $mail->setFrom(
                 $mailConfig['from_email'],
@@ -886,7 +883,7 @@ try {
             $mail->isHTML(true);
 
             $mail->Subject =
-                'Admission Application Update - Xponent Global Technical Training College';
+                'Admission Application Update - Xponent   Technical Training College';
 
             $mail->Body = "
                 <div style='font-family:Arial,sans-serif;max-width:650px;margin:auto;color:#263445;line-height:1.7;'>
@@ -894,7 +891,7 @@ try {
                     <div style='background:#10243a;padding:25px;text-align:center;'>
 
                         <h2 style='color:#e1b94f;margin:0;'>
-                            XPONENT GLOBAL
+                            XPONENT
                         </h2>
 
                         <p style='color:white;margin:5px 0 0;'>
@@ -909,7 +906,7 @@ try {
 
                         <p>
                             Thank you for applying for admission to
-                            Xponent Global Technical Training College.
+                            Xponent  Technical Training College.
                         </p>
 
                         <p>
@@ -943,13 +940,13 @@ try {
 
                         <p>
                             We appreciate your interest in studying at
-                            Xponent Global Technical Training College.
+                            Xponent  Technical Training College.
                         </p>
 
                         <p>
                             Regards,<br>
                             <strong>Admissions Office</strong><br>
-                            Xponent Global Technical Training College
+                            Xponent  Technical Training College
                         </p>
 
                     </div>
@@ -973,7 +970,7 @@ try {
                 "\nPlease contact the college admissions office for guidance on the next steps.\n\n" .
                 "Regards,\n" .
                 "Admissions Office\n" .
-                "Xponent Global Technical Training College";
+                "Xponent  Technical Training College";
 
             $mail->send();
 
@@ -1096,12 +1093,83 @@ try {
         $pdo->rollBack();
     }
 
+    // Log the technical error for troubleshooting.
     error_log(
         'Application processing error: ' . $e->getMessage()
     );
 
-    $_SESSION['admin_message'] =
+    // Default error message.
+    $adminMessage =
         'The application could not be processed. Please check the server error log or contact the administrator.';
+
+    $errorMessage = $e->getMessage();
+
+    /*
+    |--------------------------------------------------------------------------
+    | FRIENDLY ADMIN ERROR MESSAGES
+    |--------------------------------------------------------------------------
+    */
+
+    if (
+        $errorMessage ===
+        'This applicant email already belongs to a non-student account. Resolve the email conflict first.'
+    ) {
+
+        $adminMessage =
+            'Email address conflict: This applicant email is already registered to another account in the system. Please verify the applicant email address or resolve the existing account conflict before approving this application.';
+
+    } elseif (
+        $errorMessage === 'Application not found.'
+    ) {
+
+        $adminMessage =
+            'The requested application could not be found. Please refresh the applications list and try again.';
+
+    } elseif (
+        $errorMessage === 'This application has already been approved. Its status cannot be changed or processed again.'
+    ) {
+
+        $adminMessage =
+            'This application has already been approved. No further approval action is required.';
+
+    } elseif (
+        $errorMessage === 'This application has already been rejected. Its status cannot be changed or processed again, and duplicate rejection notifications are not allowed.'
+    ) {
+
+        $adminMessage =
+            'This application has already been rejected. Duplicate rejection processing is not allowed.';
+
+    } elseif (
+        strpos($errorMessage, 'Please select at least one rejection reason.') !== false
+    ) {
+
+        $adminMessage =
+            'Please select at least one reason before rejecting this application.';
+
+    } elseif (
+        strpos($errorMessage, 'Please provide administrator comments when selecting Other.') !== false
+    ) {
+
+        $adminMessage =
+            'You selected Other as a rejection reason. Please provide additional administrator comments.';
+
+    } elseif (
+        strpos($errorMessage, 'Administrator comments cannot exceed 3000 characters.') !== false
+    ) {
+
+        $adminMessage =
+            'Administrator comments are too long. Please limit them to 3000 characters.';
+
+    } elseif (
+        strpos($errorMessage, 'The applicant email address or name is invalid.') !== false
+    ) {
+
+        $adminMessage =
+            'The applicant email address or name is missing or invalid. Please review the application details.';
+
+    }
+
+    $_SESSION['admin_message'] = $adminMessage;
 
     header(
         'Location: view_application.php?id=' . $applicationId

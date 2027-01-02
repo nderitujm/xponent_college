@@ -1,4 +1,4 @@
-```php
+
 <?php
 require_once __DIR__ . '/auth.php';
 
@@ -8,6 +8,35 @@ function e($value)
 }
 
 $staffId = (int) $_SESSION['staff_profile_id'];
+
+// ==========================================
+// MARK ACTIVE COURSE UNIT ASSIGNMENTS AS VIEWED
+// ==========================================
+
+$viewStmt = $pdo->prepare("
+    UPDATE staff_course_unit_assignments scua
+
+    INNER JOIN course_units cu
+        ON cu.id = scua.course_unit_id
+
+    INNER JOIN staff_course_assignments sca
+        ON sca.staff_id = scua.staff_id
+        AND sca.course_id = cu.course_id
+        AND sca.assignment_status = 'Active'
+
+    SET scua.staff_viewed_at = NOW()
+
+    WHERE scua.staff_id = ?
+      AND scua.assignment_status = 'Active'
+      AND cu.unit_status = 'Active'
+      AND scua.staff_viewed_at IS NULL
+");
+
+$viewStmt->execute([$staffId]);
+
+// ==========================================
+// FETCH ACTIVE ASSIGNED COURSE UNITS
+// ==========================================
 
 $stmt = $pdo->prepare("
     SELECT
@@ -19,17 +48,22 @@ $stmt = $pdo->prepare("
         cu.semester,
         c.course_name
     FROM staff_course_unit_assignments scua
+
     INNER JOIN course_units cu
         ON cu.id = scua.course_unit_id
+
     INNER JOIN courses c
         ON c.id = cu.course_id
+
     INNER JOIN staff_course_assignments sca
         ON sca.staff_id = scua.staff_id
         AND sca.course_id = cu.course_id
         AND sca.assignment_status = 'Active'
+
     WHERE scua.staff_id = ?
       AND scua.assignment_status = 'Active'
       AND cu.unit_status = 'Active'
+
     ORDER BY c.course_name, cu.semester, cu.unit_name
 ");
 
@@ -263,4 +297,3 @@ $units = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
 </body>
 </html>
-```

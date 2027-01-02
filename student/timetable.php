@@ -20,9 +20,7 @@ $days = [
     'Tuesday',
     'Wednesday',
     'Thursday',
-    'Friday',
-    'Saturday',
-    'Sunday'
+    'Friday'
 ];
 
 /*
@@ -376,13 +374,43 @@ body {
     overflow-wrap: anywhere;
 }
 
+/* COLLEGE HEADING */
+
 .timetable .institution-heading {
     background: white;
     color: #111;
     font-size: 17px;
     font-weight: bold;
     text-transform: uppercase;
-    padding: 8px;
+    padding: 12px 8px;
+}
+
+/* NEW LOGO AREA */
+
+.institution-brand {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: 100%;
+}
+
+.institution-logo {
+    display: block;
+    width: 90px;
+    height: 90px;
+    object-fit: contain;
+    object-position: center;
+}
+
+.institution-name {
+    display: block;
+    font-size: 17px;
+    font-weight: 800;
+    color: #111;
+    line-height: 1.4;
+    text-align: center;
 }
 
 .timetable .semester-heading {
@@ -465,23 +493,11 @@ body {
     border-top: 2px solid var(--line);
 }
 
-/*
-|--------------------------------------------------------------------------
-| CONTINUOUS HORIZONTAL DIVIDER
-|--------------------------------------------------------------------------
-| The line is positioned at exactly 50% of every timetable
-| unit cell. Because every cell uses the same height and
-| positioning, the line aligns across the entire timetable.
-|--------------------------------------------------------------------------
-*/
-
 .timetable .unit-row td.lesson-cell {
     padding: 0;
     vertical-align: middle;
     background-color: #fff8e8;
 }
-
-/* Unit content container */
 
 .unit-content {
     position: relative;
@@ -492,8 +508,6 @@ body {
     height: 100%;
     background-color: #fff8e8;
 }
-
-/* Continuous divider across each time cell */
 
 .unit-content::after {
     content: "";
@@ -506,8 +520,6 @@ body {
     z-index: 2;
     pointer-events: none;
 }
-
-/* UNIT CODE */
 
 .unit-code-area {
     display: flex;
@@ -522,8 +534,6 @@ body {
     color: var(--navy);
     overflow-wrap: anywhere;
 }
-
-/* UNIT NAME */
 
 .unit-name-area {
     display: flex;
@@ -540,8 +550,6 @@ body {
     width: 100%;
     overflow-wrap: anywhere;
 }
-
-/* Multiple lessons in one time slot */
 
 .unit-item {
     position: relative;
@@ -611,6 +619,15 @@ body {
         padding: 20px;
     }
 
+    .institution-logo {
+        width: 75px;
+        height: 75px;
+    }
+
+    .institution-name {
+        font-size: 14px;
+    }
+
 }
 
 /* PRINT */
@@ -677,6 +694,23 @@ body {
     }
 
     .timetable .institution-heading {
+        font-size: 14px;
+        padding: 6px;
+    }
+
+    /* LOGO PRINT SETTINGS */
+
+    .institution-brand {
+        gap: 4px;
+    }
+
+    .institution-logo {
+        width: 65px;
+        height: 65px;
+        object-fit: contain;
+    }
+
+    .institution-name {
         font-size: 14px;
     }
 
@@ -792,11 +826,27 @@ body {
 
                 <thead>
 
+                    <!-- COLLEGE LOGO AND NAME -->
+
                     <tr>
                         <th colspan="<?= count($timeSlots) + 3 ?>"
                             class="institution-heading">
 
-                            XPONENT GLOBAL TECHNICAL TRAINING COLLEGE
+                            <div class="institution-brand">
+
+                                <img
+                                    src="../assets/images/dccp-africa-logo.webp"
+                                    alt="Xponent Global Technical Training College Logo"
+                                    class="institution-logo"
+                                    width="90"
+                                    height="90"
+                                >
+
+                                <span class="institution-name">
+                                    XPONENT GLOBAL TECHNICAL TRAINING COLLEGE
+                                </span>
+
+                            </div>
 
                         </th>
                     </tr>

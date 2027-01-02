@@ -656,7 +656,7 @@ foreach ($applications as $application) {
 
             <p>
                 Manage, review and track student admission applications
-                submitted to Xponent Global Technical Training College.
+                submitted to Xponent  Technical Training College.
             </p>
         </div>
 
@@ -912,7 +912,7 @@ foreach ($applications as $application) {
     <!-- Footer -->
     <footer class="page-footer">
         &copy; <?= date('Y') ?>
-        <strong>Xponent Global Technical Training College.</strong>
+        <strong>Xponent Technical Training College.</strong>
         All Rights Reserved.
     </footer>
 

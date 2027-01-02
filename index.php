@@ -35,10 +35,10 @@ $baseUrl = '/xponent_college/';
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <title>Xponent Global Technical Training College</title>
+    <title>Xponent Technical Training College</title>
 
     <meta name="description"
-          content="Xponent Global Technical Training College offers practical technical, professional and career-focused training programmes.">
+          content="Xponent Technical Training College offers practical technical, professional and career-focused training programmes.">
 
     <meta name="theme-color" content="#10243a">
 
@@ -1082,7 +1082,7 @@ $baseUrl = '/xponent_college/';
 
         <a href="<?= e($baseUrl) ?>"
            class="brand"
-           aria-label="Xponent Global Technical Training College home">
+           aria-label="Xponent  Technical Training College home">
 
             <img
                 src="<?= e($baseUrl) ?>assets/images/dccp-africa-logo.webp"
@@ -1093,7 +1093,7 @@ $baseUrl = '/xponent_college/';
             >
 
             <span class="brand-text">
-                <strong>XPONENT GLOBAL</strong>
+                <strong>XPONENT </strong>
                 <small>TECHNICAL TRAINING COLLEGE</small>
             </span>
 
@@ -1144,7 +1144,7 @@ $baseUrl = '/xponent_college/';
         <div class="xg-hero-content">
 
             <span class="xg-hero-label">
-                Welcome to Xponent Global
+                Welcome to Xponent Technical Training College
             </span>
 
             <h1>
@@ -1233,7 +1233,7 @@ $baseUrl = '/xponent_college/';
 
                 <div class="xg-visual-bottom">
 
-                    <strong>XPONENT GLOBAL</strong>
+                    <strong>XPONENT </strong>
 
                     <small>Technical Training College</small>
 
@@ -1300,7 +1300,7 @@ $baseUrl = '/xponent_college/';
 
             <span class="eyebrow">WHO WE ARE</span>
 
-            <h2>Welcome to Xponent Global</h2>
+            <h2>Welcome to Xponent Technical Training College</h2>
 
             <p>
                 We aim to equip learners with practical skills,
@@ -1514,7 +1514,7 @@ $baseUrl = '/xponent_college/';
 
             <span class="eyebrow">GET IN TOUCH</span>
 
-            <h2>Contact Xponent Global</h2>
+            <h2>Contact Xponent Technical Training College</h2>
 
             <p>
                 Interested in joining our college?
@@ -1576,7 +1576,7 @@ $baseUrl = '/xponent_college/';
     <div class="container">
 
         <h3>
-            Xponent Global Technical Training College
+            Xponent  Technical Training College
         </h3>
 
         <p>
@@ -1607,7 +1607,7 @@ $baseUrl = '/xponent_college/';
 
         <p>
             &copy; <?= date('Y') ?>
-            Xponent Global Technical Training College.
+            Xponent Technical Training College.
             All rights reserved.
         </p>
 

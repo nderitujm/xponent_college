@@ -1,37 +1,31 @@
-
 <?php
+
 require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/../config/database.php';
 
 // Escape output
 function e($value)
 {
-    return htmlspecialchars((string)($value ?? ''), ENT_QUOTES, 'UTF-8');
+    return htmlspecialchars(
+        (string)($value ?? ''),
+        ENT_QUOTES,
+        'UTF-8'
+    );
 }
 
-// Load examinations
-$stmt = $pdo->query("
-    SELECT
-        ex.id,
-        ex.exam_title,
-        ex.exam_type,
-        ex.academic_year,
-        ex.semester,
-        ex.status,
-        ex.max_marks,
-        c.course_name
-    FROM examinations ex
-    INNER JOIN courses c ON c.id = ex.course_id
-    ORDER BY ex.created_at DESC
-");
+// --------------------------------------------------
+// INITIALISE VARIABLES
+// --------------------------------------------------
 
-$examinations = $stmt->fetchAll();
-
-// Selected examination
-$examId = filter_input(INPUT_GET, 'exam_id', FILTER_VALIDATE_INT);
-
-$selectedExam = null;
+$submissions = [];
+$selectedSubmission = null;
 $students = [];
+
+$submissionId = filter_input(
+    INPUT_GET,
+    'submission_id',
+    FILTER_VALIDATE_INT
+);
 
 $totalRegistered = 0;
 $totalMarked = 0;
@@ -40,99 +34,248 @@ $totalFailed = 0;
 $totalPercentage = 0;
 $classAverage = 0;
 $passRate = 0;
+$pendingStudents = 0;
+$completionRate = 0;
 
-if ($examId && $examId > 0) {
+$isPublished = false;
 
-    // Get selected examination
+// --------------------------------------------------
+// LOAD UNIT MARK SUBMISSIONS
+// --------------------------------------------------
+
+$stmt = $pdo->query("
+    SELECT
+        ums.id,
+        ums.unit_id,
+        ums.lecturer_staff_id,
+        ums.academic_year,
+        ums.intake_month,
+        ums.semester,
+        ums.submission_status,
+        ums.submitted_at,
+        ums.reviewed_at,
+        ums.published_at,
+
+        cu.unit_code,
+        cu.unit_name,
+
+        c.course_name,
+
+        u.full_name AS lecturer_name,
+
+        COUNT(umi.id) AS student_count
+
+    FROM unit_mark_submissions ums
+
+    INNER JOIN course_units cu
+        ON cu.id = ums.unit_id
+
+    INNER JOIN courses c
+        ON c.id = cu.course_id
+
+    LEFT JOIN staff_profiles staff
+        ON staff.id = ums.lecturer_staff_id
+
+    LEFT JOIN users u
+        ON u.id = staff.user_id
+
+    LEFT JOIN unit_mark_submission_items umi
+        ON umi.submission_id = ums.id
+
+    GROUP BY
+        ums.id,
+        ums.unit_id,
+        ums.lecturer_staff_id,
+        ums.academic_year,
+        ums.intake_month,
+        ums.semester,
+        ums.submission_status,
+        ums.submitted_at,
+        ums.reviewed_at,
+        ums.published_at,
+        cu.unit_code,
+        cu.unit_name,
+        c.course_name,
+        u.full_name
+
+    ORDER BY
+        ums.academic_year DESC,
+        ums.id DESC
+");
+
+$submissions = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+// --------------------------------------------------
+// LOAD SELECTED SUBMISSION
+// --------------------------------------------------
+
+if ($submissionId && $submissionId > 0) {
+
     $stmt = $pdo->prepare("
         SELECT
-            ex.*,
-            c.course_name
-        FROM examinations ex
-        INNER JOIN courses c ON c.id = ex.course_id
-        WHERE ex.id = ?
+            ums.*,
+
+            cu.unit_code,
+            cu.unit_name,
+
+            c.course_name,
+
+            u.full_name AS lecturer_name
+
+        FROM unit_mark_submissions ums
+
+        INNER JOIN course_units cu
+            ON cu.id = ums.unit_id
+
+        INNER JOIN courses c
+            ON c.id = cu.course_id
+
+        LEFT JOIN staff_profiles staff
+            ON staff.id = ums.lecturer_staff_id
+
+        LEFT JOIN users u
+            ON u.id = staff.user_id
+
+        WHERE ums.id = ?
+
         LIMIT 1
     ");
 
-    $stmt->execute([$examId]);
-    $selectedExam = $stmt->fetch();
+    $stmt->execute([$submissionId]);
 
-    if ($selectedExam) {
+    $selectedSubmission = $stmt->fetch(PDO::FETCH_ASSOC);
 
-        // Get registered students and their results
-        $stmt = $pdo->prepare("
-            SELECT
-                sp.admission_number,
-                u.full_name,
-                r.marks_obtained,
-                r.grade,
-                r.remarks,
-                r.id AS result_id
-            FROM exam_registrations er
-            INNER JOIN student_profiles sp
-                ON sp.id = er.student_id
-            INNER JOIN users u
-                ON u.id = sp.user_id
-            LEFT JOIN exam_results r
-                ON r.registration_id = er.id
-            WHERE er.examination_id = ?
-              AND er.registration_status = 'registered'
-            ORDER BY u.full_name ASC
-        ");
+    if ($selectedSubmission) {
 
-        $stmt->execute([$examId]);
-        $students = $stmt->fetchAll();
+        $isPublished =
+            $selectedSubmission['submission_status'] === 'published';
 
-        $totalRegistered = count($students);
+        // --------------------------------------------------
+        // LOAD STUDENT RESULTS ONLY AFTER PUBLICATION
+        // --------------------------------------------------
 
-        foreach ($students as &$student) {
+        if ($isPublished) {
 
-            $student['percentage'] = null;
-            $student['performance'] = 'Not Marked';
+            $stmt = $pdo->prepare("
+                SELECT
 
-            if ($student['result_id'] !== null) {
+                    umi.id AS submission_item_id,
 
-                $marks = (float)$student['marks_obtained'];
-                $maxMarks = (float)$selectedExam['max_marks'];
+                    sp.admission_number,
 
-                $percentage = $maxMarks > 0
-                    ? ($marks / $maxMarks) * 100
-                    : 0;
+                    u.full_name,
 
-                $student['percentage'] = $percentage;
+                    umi.cat_average,
 
-                $student['performance'] = $percentage < 40
-                    ? 'FAIL'
-                    : 'PASS';
+                    umi.final_marks,
 
-                $totalMarked++;
-                $totalPercentage += $percentage;
+                    umi.final_max_marks,
 
-                if ($percentage < 40) {
-                    $totalFailed++;
-                } else {
-                    $totalPassed++;
+                    umi.overall_marks,
+
+                    umi.grade,
+
+                    umi.remarks,
+
+                    (
+                        SELECT COUNT(*)
+                        FROM unit_mark_cat_scores cs
+                        WHERE cs.submission_item_id = umi.id
+                    ) AS cat_count,
+
+                    (
+                        SELECT GROUP_CONCAT(
+                            CONCAT(
+                                'CAT ',
+                                cs.cat_number,
+                                ': ',
+                                FORMAT(cs.marks_obtained, 2),
+                                '/',
+                                FORMAT(cs.max_marks, 2)
+                            )
+                            ORDER BY cs.cat_number
+                            SEPARATOR '; '
+                        )
+                        FROM unit_mark_cat_scores cs
+                        WHERE cs.submission_item_id = umi.id
+                    ) AS cat_details
+
+                FROM unit_mark_submission_items umi
+
+                INNER JOIN enrolments en
+                    ON en.id = umi.enrolment_id
+
+                INNER JOIN student_profiles sp
+                    ON sp.id = en.student_id
+
+                INNER JOIN users u
+                    ON u.id = sp.user_id
+
+                WHERE umi.submission_id = ?
+
+                ORDER BY u.full_name ASC
+            ");
+
+            $stmt->execute([$submissionId]);
+
+            $students = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+            // --------------------------------------------------
+            // CALCULATE CLASS STATISTICS
+            // --------------------------------------------------
+
+            $totalRegistered = count($students);
+
+            foreach ($students as &$student) {
+
+                $student['percentage'] = null;
+                $student['performance'] = 'Not Marked';
+
+                if ($student['overall_marks'] !== null) {
+
+                    $percentage = (float)$student['overall_marks'];
+
+                    $student['percentage'] = $percentage;
+
+                    $student['performance'] =
+                        $percentage < 40 ? 'FAIL' : 'PASS';
+
+                    $totalMarked++;
+
+                    $totalPercentage += $percentage;
+
+                    if ($percentage < 40) {
+
+                        $totalFailed++;
+
+                    } else {
+
+                        $totalPassed++;
+                    }
                 }
             }
-        }
 
-        unset($student);
+            unset($student);
 
-        if ($totalMarked > 0) {
-            $classAverage = $totalPercentage / $totalMarked;
-            $passRate = ($totalPassed / $totalMarked) * 100;
+            if ($totalMarked > 0) {
+
+                $classAverage =
+                    $totalPercentage / $totalMarked;
+
+                $passRate =
+                    ($totalPassed / $totalMarked) * 100;
+            }
+
+            $pendingStudents =
+                $totalRegistered - $totalMarked;
+
+            $completionRate = $totalRegistered > 0
+                ? ($totalMarked / $totalRegistered) * 100
+                : 0;
         }
     }
 }
 
-$pendingStudents = $totalRegistered - $totalMarked;
-
-$completionRate = $totalRegistered > 0
-    ? ($totalMarked / $totalRegistered) * 100
-    : 0;
-
-$isPublished = $selectedExam &&
-    $selectedExam['status'] === 'published';
 ?>
 
 <!DOCTYPE html>
@@ -144,11 +287,12 @@ $isPublished = $selectedExam &&
 
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <title>Class Examination Reports | Xponent Global</title>
+    <title>Unit Examination Reports | Xponent Global</title>
 
     <link rel="stylesheet" href="../assets/css/style.css">
 
     <style>
+
         :root {
             --navy: #10243a;
             --navy-light: #1b3b5c;
@@ -174,8 +318,6 @@ $isPublished = $selectedExam &&
             color: var(--text);
         }
 
-        /* PAGE CONTAINER */
-
         .container {
             width: 100%;
             max-width: 1380px;
@@ -183,7 +325,7 @@ $isPublished = $selectedExam &&
             padding: 0 25px 40px;
         }
 
-        /* PAGE HEADER */
+        /* HEADER */
 
         .page-header {
             background: linear-gradient(
@@ -197,7 +339,7 @@ $isPublished = $selectedExam &&
             margin-bottom: 25px;
             position: relative;
             overflow: hidden;
-            box-shadow: 0 5px 18px rgba(16, 36, 58, 0.12);
+            box-shadow: 0 5px 18px rgba(16,36,58,0.12);
         }
 
         .page-header::after {
@@ -288,7 +430,7 @@ $isPublished = $selectedExam &&
             margin: 0 0 22px;
         }
 
-        /* EXAMINATION SELECTION */
+        /* SELECTION */
 
         .selection-form {
             display: flex;
@@ -319,7 +461,6 @@ $isPublished = $selectedExam &&
             color: var(--text);
             font-size: 13px;
             outline: none;
-            transition: 0.2s;
         }
 
         select:focus {
@@ -363,7 +504,7 @@ $isPublished = $selectedExam &&
             background: var(--navy-light);
         }
 
-        /* EXAMINATION INFORMATION */
+        /* UNIT INFORMATION */
 
         .exam-heading {
             display: flex;
@@ -404,6 +545,16 @@ $isPublished = $selectedExam &&
             color: var(--green);
         }
 
+        .publication-badge.returned {
+            background: #fff0ee;
+            color: var(--red);
+        }
+
+        .publication-badge.approved {
+            background: #eaf1fa;
+            color: #285c96;
+        }
+
         .exam-details {
             display: grid;
             grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -435,7 +586,7 @@ $isPublished = $selectedExam &&
             overflow-wrap: anywhere;
         }
 
-        /* SUMMARY CARDS */
+        /* SUMMARY */
 
         .summary-heading {
             margin: 28px 0 15px;
@@ -520,7 +671,7 @@ $isPublished = $selectedExam &&
             line-height: 1.2;
         }
 
-        /* COMPLETION PROGRESS */
+        /* PROGRESS */
 
         .progress-panel {
             padding: 19px;
@@ -569,7 +720,7 @@ $isPublished = $selectedExam &&
             margin: 10px 0 0;
         }
 
-        /* PERFORMANCE TABLE */
+        /* TABLE */
 
         .table-heading {
             display: flex;
@@ -601,7 +752,7 @@ $isPublished = $selectedExam &&
 
         table {
             width: 100%;
-            min-width: 850px;
+            min-width: 1000px;
             border-collapse: collapse;
             background: #fff;
         }
@@ -692,6 +843,14 @@ $isPublished = $selectedExam &&
             color: var(--muted);
         }
 
+        .cat-details {
+            min-width: 180px;
+            max-width: 260px;
+            white-space: normal;
+            line-height: 1.6;
+            font-size: 11px;
+        }
+
         /* REPORT ACTIONS */
 
         .report-actions {
@@ -718,118 +877,6 @@ $isPublished = $selectedExam &&
             color: var(--muted);
             font-size: 11px;
             line-height: 1.6;
-        }
-
-        /* PRINT STYLES */
-
-        @media print {
-
-            body {
-                background: #fff !important;
-                color: #000;
-            }
-
-            .page-header,
-            .selection-panel,
-            .no-print {
-                display: none !important;
-            }
-
-            .container {
-                max-width: none;
-                width: 100%;
-                padding: 0;
-                margin: 0;
-            }
-
-            .panel {
-                box-shadow: none;
-                border: 1px solid #ddd;
-                padding: 15px;
-                margin-bottom: 12px;
-            }
-
-            .summary {
-                grid-template-columns: repeat(3, 1fr);
-                gap: 8px;
-            }
-
-            .summary-card {
-                box-shadow: none;
-                border: 1px solid #ddd;
-                padding: 10px;
-                break-inside: avoid;
-            }
-
-            .summary-icon {
-                display: none;
-            }
-
-            .summary-card strong {
-                font-size: 17px;
-            }
-
-            .summary-card h4 {
-                font-size: 10px;
-            }
-
-            .exam-details {
-                grid-template-columns: repeat(3, 1fr);
-            }
-
-            .detail-box {
-                padding: 9px;
-            }
-
-            .table-wrapper {
-                overflow: visible;
-                border: none;
-            }
-
-            table {
-                min-width: 0;
-                width: 100%;
-                font-size: 9px;
-            }
-
-            th {
-                background: var(--navy) !important;
-                color: white !important;
-                -webkit-print-color-adjust: exact;
-                print-color-adjust: exact;
-                padding: 8px 5px;
-            }
-
-            td {
-                padding: 7px 5px;
-                font-size: 9px;
-            }
-
-            tr {
-                break-inside: avoid;
-            }
-
-            .exam-heading h2,
-            .section-title,
-            .table-heading h3 {
-                color: #000;
-            }
-
-            .publication-badge,
-            .performance-badge,
-            .grade-badge {
-                -webkit-print-color-adjust: exact;
-                print-color-adjust: exact;
-            }
-
-            .progress-panel {
-                break-inside: avoid;
-            }
-
-            @page {
-                size: landscape;
-                margin: 12mm;
-            }
         }
 
         /* RESPONSIVE */
@@ -889,6 +936,104 @@ $isPublished = $selectedExam &&
                 width: 100%;
             }
         }
+
+        /* PRINT */
+
+        @media print {
+
+            body {
+                background: #fff !important;
+                color: #000;
+            }
+
+            .page-header,
+            .selection-panel,
+            .no-print {
+                display: none !important;
+            }
+
+            .container {
+                max-width: none;
+                width: 100%;
+                padding: 0;
+                margin: 0;
+            }
+
+            .panel {
+                box-shadow: none;
+                border: 1px solid #ddd;
+                padding: 15px;
+                margin-bottom: 12px;
+            }
+
+            .summary {
+                grid-template-columns: repeat(3, 1fr);
+                gap: 8px;
+            }
+
+            .summary-card {
+                box-shadow: none;
+                border: 1px solid #ddd;
+                padding: 10px;
+            }
+
+            .summary-icon {
+                display: none;
+            }
+
+            .summary-card strong {
+                font-size: 17px;
+            }
+
+            .summary-card h4 {
+                font-size: 10px;
+            }
+
+            .exam-details {
+                grid-template-columns: repeat(3, 1fr);
+            }
+
+            .detail-box {
+                padding: 9px;
+            }
+
+            .table-wrapper {
+                overflow: visible;
+                border: none;
+            }
+
+            table {
+                min-width: 0;
+                width: 100%;
+            }
+
+            th {
+                background: var(--navy) !important;
+                color: white !important;
+                -webkit-print-color-adjust: exact;
+                print-color-adjust: exact;
+                padding: 8px 5px;
+            }
+
+            td {
+                padding: 7px 5px;
+                font-size: 9px;
+            }
+
+            tr {
+                break-inside: avoid;
+            }
+
+            .progress-panel {
+                break-inside: avoid;
+            }
+
+            @page {
+                size: landscape;
+                margin: 12mm;
+            }
+        }
+
     </style>
 
 </head>
@@ -907,10 +1052,10 @@ $isPublished = $selectedExam &&
 
             <div class="header-title">
 
-                <h1>Class Examination Reports</h1>
+                <h1>Unit Examination Reports</h1>
 
                 <p>
-                    Academic performance analysis and examination reporting
+                    Academic performance analysis and published unit results
                 </p>
 
                 <div class="header-line"></div>
@@ -926,44 +1071,56 @@ $isPublished = $selectedExam &&
     </div>
 
 
-    <!-- EXAMINATION SELECTION -->
+    <!-- SUBMISSION SELECTION -->
 
     <div class="panel selection-panel">
 
         <h3 class="section-title">
-            Generate Examination Report
+            Generate Unit Examination Report
         </h3>
 
         <p class="section-description">
-            Select an examination to view class performance statistics
-            and individual student results.
+            Select a unit marks submission to view its publication
+            status and academic performance report.
         </p>
 
         <form method="GET" class="selection-form">
 
             <div class="form-group">
 
-                <label for="exam_id">
-                    Choose Examination
+                <label for="submission_id">
+                    Choose Unit Submission
                 </label>
 
-                <select name="exam_id" id="exam_id" required>
+                <select
+                    name="submission_id"
+                    id="submission_id"
+                    required
+                >
 
                     <option value="">
-                        -- Select Examination --
+                        -- Select Unit Submission --
                     </option>
 
-                    <?php foreach ($examinations as $exam): ?>
+                    <?php foreach ($submissions as $submission): ?>
 
                         <option
-                            value="<?= (int)$exam['id'] ?>"
-                            <?= $examId == $exam['id'] ? 'selected' : '' ?>
+                            value="<?= (int)$submission['id'] ?>"
+                            <?= $submissionId == $submission['id'] ? 'selected' : '' ?>
                         >
 
-                            <?= e($exam['exam_title']) ?>
+                            <?= e($submission['unit_code']) ?>
                             -
-                            <?= e($exam['course_name']) ?>
-                            (<?= e($exam['academic_year']) ?>)
+                            <?= e($submission['unit_name']) ?>
+
+                            |
+                            <?= e($submission['academic_year']) ?>
+
+                            |
+                            <?= e($submission['semester']) ?>
+
+                            |
+                            <?= e(ucfirst($submission['submission_status'])) ?>
 
                         </option>
 
@@ -983,29 +1140,37 @@ $isPublished = $selectedExam &&
 
         </form>
 
+        <?php if (empty($submissions)): ?>
+
+            <p class="section-description" style="margin-top:18px;">
+                No unit marks submissions have been recorded yet.
+            </p>
+
+        <?php endif; ?>
+
     </div>
 
 
-    <?php if ($examId && !$selectedExam): ?>
+    <?php if ($submissionId && !$selectedSubmission): ?>
 
         <div class="panel">
 
             <h3 class="section-title">
-                Examination Not Found
+                Submission Not Found
             </h3>
 
             <p class="section-description">
-                The selected examination could not be found.
-                Please select another examination.
+                The selected unit marks submission could not be found.
+                Please select another submission.
             </p>
 
         </div>
 
 
-    <?php elseif ($selectedExam): ?>
+    <?php elseif ($selectedSubmission): ?>
 
 
-        <!-- EXAMINATION INFORMATION -->
+        <!-- UNIT INFORMATION -->
 
         <div class="panel">
 
@@ -1014,18 +1179,20 @@ $isPublished = $selectedExam &&
                 <div>
 
                     <h2>
-                        <?= e($selectedExam['exam_title']) ?>
+                        <?= e($selectedSubmission['unit_code']) ?>
+                        -
+                        <?= e($selectedSubmission['unit_name']) ?>
                     </h2>
 
                     <p>
-                        Examination details and class information
+                        Unit examination details and class information
                     </p>
 
                 </div>
 
-                <span class="publication-badge <?= $isPublished ? 'published' : '' ?>">
+                <span class="publication-badge <?= e($selectedSubmission['submission_status']) ?>">
 
-                    <?= $isPublished ? 'Published Results' : e($selectedExam['status']) ?>
+                    <?= e(strtoupper($selectedSubmission['submission_status'])) ?>
 
                 </span>
 
@@ -1039,17 +1206,27 @@ $isPublished = $selectedExam &&
                     <span class="detail-label">Course</span>
 
                     <span class="detail-value">
-                        <?= e($selectedExam['course_name']) ?>
+                        <?= e($selectedSubmission['course_name']) ?>
                     </span>
 
                 </div>
 
                 <div class="detail-box">
 
-                    <span class="detail-label">Examination Type</span>
+                    <span class="detail-label">Unit Code</span>
 
                     <span class="detail-value">
-                        <?= e($selectedExam['exam_type']) ?>
+                        <?= e($selectedSubmission['unit_code']) ?>
+                    </span>
+
+                </div>
+
+                <div class="detail-box">
+
+                    <span class="detail-label">Lecturer</span>
+
+                    <span class="detail-value">
+                        <?= e($selectedSubmission['lecturer_name'] ?? 'Not available') ?>
                     </span>
 
                 </div>
@@ -1059,7 +1236,17 @@ $isPublished = $selectedExam &&
                     <span class="detail-label">Academic Year</span>
 
                     <span class="detail-value">
-                        <?= e($selectedExam['academic_year']) ?>
+                        <?= e($selectedSubmission['academic_year']) ?>
+                    </span>
+
+                </div>
+
+                <div class="detail-box">
+
+                    <span class="detail-label">Intake</span>
+
+                    <span class="detail-value">
+                        <?= e($selectedSubmission['intake_month'] ?: 'Not specified') ?>
                     </span>
 
                 </div>
@@ -1069,27 +1256,51 @@ $isPublished = $selectedExam &&
                     <span class="detail-label">Semester</span>
 
                     <span class="detail-value">
-                        <?= e($selectedExam['semester']) ?>
+                        <?= e($selectedSubmission['semester']) ?>
                     </span>
 
                 </div>
 
                 <div class="detail-box">
 
-                    <span class="detail-label">Maximum Marks</span>
+                    <span class="detail-label">Submission Date</span>
 
                     <span class="detail-value">
-                        <?= number_format((float)$selectedExam['max_marks'], 2) ?>
+                        <?= $selectedSubmission['submitted_at']
+                            ? e(date(
+                                'd M Y',
+                                strtotime($selectedSubmission['submitted_at'])
+                            ))
+                            : 'Not submitted' ?>
                     </span>
 
                 </div>
 
                 <div class="detail-box">
 
-                    <span class="detail-label">Registered Students</span>
+                    <span class="detail-label">Publication Date</span>
 
                     <span class="detail-value">
-                        <?= $totalRegistered ?>
+                        <?= $selectedSubmission['published_at']
+                            ? e(date(
+                                'd M Y',
+                                strtotime($selectedSubmission['published_at'])
+                            ))
+                            : 'Not published' ?>
+                    </span>
+
+                </div>
+
+                <div class="detail-box">
+
+                    <span class="detail-label">Students</span>
+
+                    <span class="detail-value">
+
+                        <?= $isPublished
+                            ? $totalRegistered
+                            : 'Hidden until publication' ?>
+
                     </span>
 
                 </div>
@@ -1099,402 +1310,515 @@ $isPublished = $selectedExam &&
         </div>
 
 
-        <!-- CLASS PERFORMANCE SUMMARY -->
+        <?php if ($isPublished): ?>
 
-        <h3 class="summary-heading">
-            Class Performance Summary
-        </h3>
 
-        <div class="summary">
+            <!-- CLASS PERFORMANCE SUMMARY -->
 
-            <div class="summary-card">
+            <h3 class="summary-heading">
+                Class Performance Summary
+            </h3>
 
-                <div class="summary-icon icon-blue">
-                    &#128101;
+            <div class="summary">
+
+                <div class="summary-card">
+
+                    <div class="summary-icon icon-blue">
+                        &#128101;
+                    </div>
+
+                    <div class="summary-content">
+
+                        <h4>Students Registered</h4>
+
+                        <strong>
+                            <?= $totalRegistered ?>
+                        </strong>
+
+                    </div>
+
                 </div>
 
-                <div class="summary-content">
 
-                    <h4>Registered Students</h4>
+                <div class="summary-card">
+
+                    <div class="summary-icon icon-teal">
+                        &#9998;
+                    </div>
+
+                    <div class="summary-content">
+
+                        <h4>Students Marked</h4>
+
+                        <strong>
+                            <?= $totalMarked ?>
+                        </strong>
+
+                    </div>
+
+                </div>
+
+
+                <div class="summary-card">
+
+                    <div class="summary-icon icon-green">
+                        &#10003;
+                    </div>
+
+                    <div class="summary-content">
+
+                        <h4>Students Passed</h4>
+
+                        <strong>
+                            <?= $totalPassed ?>
+                        </strong>
+
+                    </div>
+
+                </div>
+
+
+                <div class="summary-card">
+
+                    <div class="summary-icon icon-red">
+                        &#10007;
+                    </div>
+
+                    <div class="summary-content">
+
+                        <h4>Students Failed</h4>
+
+                        <strong>
+                            <?= $totalFailed ?>
+                        </strong>
+
+                    </div>
+
+                </div>
+
+
+                <div class="summary-card">
+
+                    <div class="summary-icon icon-purple">
+                        &#128202;
+                    </div>
+
+                    <div class="summary-content">
+
+                        <h4>Class Average</h4>
+
+                        <strong>
+                            <?= number_format($classAverage, 2) ?>%
+                        </strong>
+
+                    </div>
+
+                </div>
+
+
+                <div class="summary-card">
+
+                    <div class="summary-icon icon-gold">
+                        &#128200;
+                    </div>
+
+                    <div class="summary-content">
+
+                        <h4>Pass Rate</h4>
+
+                        <strong>
+                            <?= number_format($passRate, 2) ?>%
+                        </strong>
+
+                    </div>
+
+                </div>
+
+            </div>
+
+
+            <!-- MARKS COMPLETION -->
+
+            <div class="progress-panel">
+
+                <div class="progress-header">
 
                     <strong>
-                        <?= $totalRegistered ?>
+                        Published Unit Marks Completion
                     </strong>
 
-                </div>
-
-            </div>
-
-
-            <div class="summary-card">
-
-                <div class="summary-icon icon-teal">
-                    &#9998;
-                </div>
-
-                <div class="summary-content">
-
-                    <h4>Students Marked</h4>
-
-                    <strong>
-                        <?= $totalMarked ?>
-                    </strong>
+                    <span class="progress-percent">
+                        <?= number_format($completionRate, 1) ?>%
+                    </span>
 
                 </div>
 
-            </div>
+                <div
+                    class="progress-track"
+                    role="progressbar"
+                    aria-valuenow="<?= (int)round($completionRate) ?>"
+                    aria-valuemin="0"
+                    aria-valuemax="100"
+                >
 
-
-            <div class="summary-card">
-
-                <div class="summary-icon icon-green">
-                    &#10003;
-                </div>
-
-                <div class="summary-content">
-
-                    <h4>Students Passed</h4>
-
-                    <strong>
-                        <?= $totalPassed ?>
-                    </strong>
+                    <div class="progress-fill"></div>
 
                 </div>
 
-            </div>
+                <p>
 
+                    <?= $totalMarked ?> of <?= $totalRegistered ?>
+                    students have calculated overall marks.
 
-            <div class="summary-card">
+                    <?php if ($pendingStudents > 0): ?>
 
-                <div class="summary-icon icon-red">
-                    &#10007;
-                </div>
-
-                <div class="summary-content">
-
-                    <h4>Students Failed</h4>
-
-                    <strong>
-                        <?= $totalFailed ?>
-                    </strong>
-
-                </div>
-
-            </div>
-
-
-            <div class="summary-card">
-
-                <div class="summary-icon icon-purple">
-                    &#128202;
-                </div>
-
-                <div class="summary-content">
-
-                    <h4>Class Average</h4>
-
-                    <strong>
-                        <?= number_format($classAverage, 2) ?>%
-                    </strong>
-
-                </div>
-
-            </div>
-
-
-            <div class="summary-card">
-
-                <div class="summary-icon icon-gold">
-                    &#128200;
-                </div>
-
-                <div class="summary-content">
-
-                    <h4>Pass Rate</h4>
-
-                    <strong>
-                        <?= number_format($passRate, 2) ?>%
-                    </strong>
-
-                </div>
-
-            </div>
-
-        </div>
-
-
-        <!-- MARKS COMPLETION -->
-
-        <div class="progress-panel">
-
-            <div class="progress-header">
-
-                <strong>
-                    Examination Marks Completion
-                </strong>
-
-                <span class="progress-percent">
-                    <?= number_format($completionRate, 1) ?>%
-                </span>
-
-            </div>
-
-            <div
-                class="progress-track"
-                role="progressbar"
-                aria-valuenow="<?= (int)round($completionRate) ?>"
-                aria-valuemin="0"
-                aria-valuemax="100"
-            >
-
-                <div class="progress-fill"></div>
-
-            </div>
-
-            <p>
-
-                <?= $totalMarked ?> of <?= $totalRegistered ?>
-                students have marks entered.
-
-                <?php if ($pendingStudents > 0): ?>
-
-                    <?= $pendingStudents ?> student(s) still pending.
-
-                <?php else: ?>
-
-                    All registered students have marks entered.
-
-                <?php endif; ?>
-
-            </p>
-
-        </div>
-
-
-        <!-- INDIVIDUAL STUDENT RESULTS -->
-
-        <div class="panel">
-
-            <div class="table-heading">
-
-                <h3>
-                    Individual Student Performance
-                </h3>
-
-                <span class="record-count">
-                    <?= $totalRegistered ?> student record(s)
-                </span>
-
-            </div>
-
-
-            <div class="table-wrapper">
-
-                <table>
-
-                    <thead>
-
-                        <tr>
-                            <th>No.</th>
-                            <th>Admission Number</th>
-                            <th>Student Name</th>
-                            <th>Marks</th>
-                            <th>Percentage</th>
-                            <th>Grade</th>
-                            <th>Remarks</th>
-                            <th>Performance</th>
-                        </tr>
-
-                    </thead>
-
-                    <tbody>
-
-                    <?php if (empty($students)): ?>
-
-                        <tr>
-
-                            <td colspan="8" class="empty-state">
-
-                                No students are registered for this examination.
-
-                            </td>
-
-                        </tr>
+                        <?= $pendingStudents ?> student(s) have no overall mark.
 
                     <?php else: ?>
 
-                        <?php foreach ($students as $index => $student): ?>
+                        All students have overall marks.
+
+                    <?php endif; ?>
+
+                </p>
+
+            </div>
+
+
+            <!-- INDIVIDUAL STUDENT RESULTS -->
+
+            <div class="panel">
+
+                <div class="table-heading">
+
+                    <h3>
+                        Individual Student Performance
+                    </h3>
+
+                    <span class="record-count">
+                        <?= $totalRegistered ?> student record(s)
+                    </span>
+
+                </div>
+
+
+                <div class="table-wrapper">
+
+                    <table>
+
+                        <thead>
 
                             <tr>
 
-                                <td>
-                                    <?= $index + 1 ?>
-                                </td>
+                                <th>No.</th>
 
-                                <td class="admission-number">
+                                <th>Admission Number</th>
 
-                                    <?= e($student['admission_number']) ?>
+                                <th>Student Name</th>
 
-                                </td>
+                                <th>Number of CATs</th>
 
-                                <td class="student-name">
+                                <th>CAT Average</th>
 
-                                    <?= e($student['full_name']) ?>
+                                <th>Final Examination</th>
 
-                                </td>
+                                <th>Overall Marks / 100</th>
 
-                                <td class="marks">
+                                <th>Grade</th>
 
-                                    <?php if ($student['result_id'] !== null): ?>
+                                <th>Remarks</th>
 
-                                        <?= number_format(
-                                            (float)$student['marks_obtained'],
-                                            2
-                                        ) ?>
+                                <th>Performance</th>
 
-                                        /
+                            </tr>
 
-                                        <?= number_format(
-                                            (float)$selectedExam['max_marks'],
-                                            2
-                                        ) ?>
+                        </thead>
 
-                                    <?php else: ?>
+                        <tbody>
 
-                                        -
+                        <?php if (empty($students)): ?>
 
-                                    <?php endif; ?>
+                            <tr>
 
-                                </td>
+                                <td colspan="10" class="empty-state">
 
-                                <td>
-
-                                    <?= $student['percentage'] !== null
-                                        ? number_format($student['percentage'], 2) . '%'
-                                        : '-' ?>
-
-                                </td>
-
-                                <td>
-
-                                    <?php if (
-                                        $student['result_id'] !== null &&
-                                        $student['grade'] !== null &&
-                                        $student['grade'] !== ''
-                                    ): ?>
-
-                                        <span class="grade-badge">
-
-                                            <?= e($student['grade']) ?>
-
-                                        </span>
-
-                                    <?php else: ?>
-
-                                        -
-
-                                    <?php endif; ?>
-
-                                </td>
-
-                                <td>
-
-                                    <?= $student['result_id'] !== null
-                                        ? e($student['remarks'] ?? '-')
-                                        : 'Not marked' ?>
-
-                                </td>
-
-                                <td>
-
-                                    <?php if ($student['performance'] === 'PASS'): ?>
-
-                                        <span class="performance-badge pass">
-                                            &#10003; PASS
-                                        </span>
-
-                                    <?php elseif ($student['performance'] === 'FAIL'): ?>
-
-                                        <span class="performance-badge fail">
-                                            &#10007; FAIL
-                                        </span>
-
-                                    <?php else: ?>
-
-                                        <span class="performance-badge pending">
-                                            PENDING
-                                        </span>
-
-                                    <?php endif; ?>
+                                    No student marks are available for this unit.
 
                                 </td>
 
                             </tr>
 
-                        <?php endforeach; ?>
+                        <?php else: ?>
 
-                    <?php endif; ?>
+                            <?php foreach ($students as $index => $student): ?>
 
-                    </tbody>
+                                <tr>
 
-                </table>
+                                    <td>
+                                        <?= $index + 1 ?>
+                                    </td>
 
-            </div>
+                                    <td class="admission-number">
 
+                                        <?= e($student['admission_number']) ?>
 
-            <!-- REPORT ACTIONS -->
+                                    </td>
 
-            <div class="report-actions">
+                                    <td class="student-name">
 
-                <div class="report-note">
+                                        <?= e($student['full_name']) ?>
 
-                    <strong>Report Information</strong><br>
+                                    </td>
 
-                    Class performance is calculated using students
-                    whose examination marks have been entered.
+                                    <td>
+
+                                        <?= (int)$student['cat_count'] ?>
+
+                                    </td>
+
+                                    <td class="marks">
+
+                                        <?= $student['cat_average'] !== null
+                                            ? number_format(
+                                                (float)$student['cat_average'],
+                                                2
+                                            ) . '%'
+                                            : '-' ?>
+
+                                    </td>
+
+                                    <td class="marks">
+
+                                        <?php if ($student['final_marks'] !== null): ?>
+
+                                            <?= number_format(
+                                                (float)$student['final_marks'],
+                                                2
+                                            ) ?>
+
+                                            /
+
+                                            <?= number_format(
+                                                (float)$student['final_max_marks'],
+                                                2
+                                            ) ?>
+
+                                        <?php else: ?>
+
+                                            -
+
+                                        <?php endif; ?>
+
+                                    </td>
+
+                                    <td class="marks">
+
+                                        <?= $student['overall_marks'] !== null
+                                            ? number_format(
+                                                (float)$student['overall_marks'],
+                                                2
+                                            )
+                                            : '-' ?>
+
+                                    </td>
+
+                                    <td>
+
+                                        <?php if (
+                                            !empty($student['grade'])
+                                        ): ?>
+
+                                            <span class="grade-badge">
+
+                                                <?= e($student['grade']) ?>
+
+                                            </span>
+
+                                        <?php else: ?>
+
+                                            -
+
+                                        <?php endif; ?>
+
+                                    </td>
+
+                                    <td>
+
+                                        <?= e(
+                                            $student['remarks'] ?: (
+                                                $student['overall_marks'] !== null
+                                                    ? (
+                                                        (float)$student['overall_marks'] >= 40
+                                                            ? 'PASS'
+                                                            : 'FAIL'
+                                                    )
+                                                    : 'Not marked'
+                                            )
+                                        ) ?>
+
+                                    </td>
+
+                                    <td>
+
+                                        <?php if ($student['performance'] === 'PASS'): ?>
+
+                                            <span class="performance-badge pass">
+                                                &#10003; PASS
+                                            </span>
+
+                                        <?php elseif ($student['performance'] === 'FAIL'): ?>
+
+                                            <span class="performance-badge fail">
+                                                &#10007; FAIL
+                                            </span>
+
+                                        <?php else: ?>
+
+                                            <span class="performance-badge pending">
+                                                PENDING
+                                            </span>
+
+                                        <?php endif; ?>
+
+                                    </td>
+
+                                </tr>
+
+                                <?php if (!empty($student['cat_details'])): ?>
+
+                                    <tr>
+
+                                        <td></td>
+
+                                        <td colspan="9" class="cat-details">
+
+                                            <strong>CAT breakdown:</strong>
+
+                                            <?= e($student['cat_details']) ?>
+
+                                        </td>
+
+                                    </tr>
+
+                                <?php endif; ?>
+
+                            <?php endforeach; ?>
+
+                        <?php endif; ?>
+
+                        </tbody>
+
+                    </table>
 
                 </div>
 
-                <button
-                    type="button"
-                    class="btn btn-navy no-print"
-                    onclick="window.print()"
-                >
 
-                    <span>&#128424;</span>
+                <!-- REPORT ACTIONS -->
 
-                    Print Class Report
+                <div class="report-actions">
 
-                </button>
+                    <div class="report-note">
+
+                        <strong>Report Information</strong><br>
+
+                        Overall marks are calculated using the CAT
+                        contribution and final examination contribution.
+                        Only published results are displayed.
+
+                    </div>
+
+                    <button
+                        type="button"
+                        class="btn btn-navy no-print"
+                        onclick="window.print()"
+                    >
+
+                        <span>&#128424;</span>
+
+                        Print Class Report
+
+                    </button>
+
+                </div>
+
+
+                <div class="report-footer">
+
+                    <strong>XPONENT GLOBAL TECHNICAL TRAINING COLLEGE</strong><br>
+
+                    Unit Examination Reports and Academic Performance Management.
+
+                </div>
 
             </div>
 
 
-            <div class="report-footer">
+        <?php else: ?>
 
-                <strong>XPONENT GLOBAL TECHNICAL TRAINING COLLEGE</strong><br>
 
-                Class Examination Reports and Academic Performance Management.
+            <!-- UNPUBLISHED SUBMISSION -->
+
+            <div class="panel">
+
+                <h3 class="section-title">
+                    Results Not Yet Published
+                </h3>
+
+                <p class="section-description">
+
+                    This unit marks submission currently has the status:
+
+                    <strong>
+                        <?= e(strtoupper($selectedSubmission['submission_status'])) ?>
+                    </strong>.
+
+                    Student marks and class performance statistics will
+                    become available in this report after the administrator
+                    publishes the approved results.
+
+                </p>
+
+                <?php if (!empty($selectedSubmission['admin_comments'])): ?>
+
+                    <div class="detail-box">
+
+                        <span class="detail-label">
+                            Administrator Comments
+                        </span>
+
+                        <span class="detail-value">
+                            <?= nl2br(e($selectedSubmission['admin_comments'])) ?>
+                        </span>
+
+                    </div>
+
+                <?php endif; ?>
 
             </div>
 
-        </div>
+
+        <?php endif; ?>
 
 
     <?php else: ?>
 
 
-        <!-- EMPTY INITIAL STATE -->
+        <!-- INITIAL STATE -->
 
         <div class="panel">
 
             <h3 class="section-title">
-                Examination Report
+                Unit Examination Report
             </h3>
 
             <p class="section-description">
-                Select an examination above to generate its class performance
-                report and view individual student results.
+
+                Select a unit marks submission above to generate its
+                academic performance report.
+
+                Published submissions will display individual student
+                results, grades, remarks and class statistics.
+
             </p>
 
         </div>

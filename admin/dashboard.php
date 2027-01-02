@@ -1,3 +1,4 @@
+
 <?php
 
 require_once __DIR__ . '/auth.php';
@@ -854,7 +855,7 @@ function e($value) {
 
     </section>
 
-    <!-- EXAMINATION MANAGEMENT -->
+    <!-- EXAMINATIONS AND RESULTS MANAGEMENT -->
 
     <section class="navigation-section">
 
@@ -864,29 +865,28 @@ function e($value) {
 
         <div class="navigation-grid">
 
-            <a href="examinations.php" class="navigation-card">
-                <span class="navigation-icon">📑</span>
-                <span>Examination Management</span>
+            <a href="approve_unit_marks.php" class="navigation-card">
+
+                <span class="navigation-icon">📥</span>
+
+                <span>Review & Approve Unit Marks</span>
+
             </a>
 
-            <a href="exam_registration.php" class="navigation-card">
-                <span class="navigation-icon">✍️</span>
-                <span>Student Examination Registration</span>
-            </a>
+            <a href="publish_unit_results.php" class="navigation-card">
 
-            <a href="exam_marks.php" class="navigation-card">
-                <span class="navigation-icon">📝</span>
-                <span>Examination Marks Entry</span>
-            </a>
-
-            <a href="publish_results.php" class="navigation-card">
                 <span class="navigation-icon">📤</span>
-                <span>Publish Examination Results</span>
+
+                <span>Publish Approved Results</span>
+
             </a>
 
             <a href="exam_reports.php" class="navigation-card">
-                <span class="navigation-icon">📈</span>
-                <span>Class Examination Reports</span>
+
+                <span class="navigation-icon">📊</span>
+
+                <span>Examination Reports</span>
+
             </a>
 
         </div>

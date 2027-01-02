@@ -5,13 +5,18 @@ require_once __DIR__ . '/auth.php';
 
 /*
 |--------------------------------------------------------------------------
-| XPONENT GLOBAL - STUDENT PROVISIONAL RESULT SLIP
+| XPONENT TECHNICAL TRAINING COLLEGE
+| STUDENT PROVISIONAL RESULT SLIP
 |--------------------------------------------------------------------------
+| Results are retrieved from the new unit marks workflow.
+|
 | CAT contribution:   30%
 | Final contribution: 70%
-| Multiple CAT examinations are combined.
+|
+| Multiple CAT examinations are combined by the lecturer marks system.
 | One result is displayed per unit, academic year and semester.
-| Remarks are restricted to PASS or FAIL.
+|
+| ONLY PUBLISHED RESULTS ARE DISPLAYED TO STUDENTS.
 |--------------------------------------------------------------------------
 */
 
@@ -28,7 +33,10 @@ function e($value)
 // Logged-in student
 $userId = (int) $_SESSION['student_user_id'];
 
-// Get student profile and name
+// --------------------------------------------------
+// GET STUDENT PROFILE
+// --------------------------------------------------
+
 $stmt = $pdo->prepare("
     SELECT
         sp.id,
@@ -43,6 +51,7 @@ $stmt = $pdo->prepare("
 ");
 
 $stmt->execute([$userId]);
+
 $student = $stmt->fetch(PDO::FETCH_ASSOC);
 
 if (!$student) {
@@ -50,14 +59,17 @@ if (!$student) {
 }
 
 $studentId = (int) $student['id'];
-
 $studentName = $student['full_name'] ?? 'Student';
 $admissionNumber = $student['admission_number'] ?? 'Not provided';
 
-// Get original intake and programme
+// --------------------------------------------------
+// GET ORIGINAL INTAKE AND PROGRAMME
+// --------------------------------------------------
+
 $stmt = $pdo->prepare("
     SELECT
         en.intake_month,
+        en.enrolment_date,
         c.course_name
     FROM enrolments en
     LEFT JOIN courses c
@@ -73,13 +85,75 @@ $stmt->execute([$studentId]);
 
 $enrolmentInfo = $stmt->fetch(PDO::FETCH_ASSOC) ?: [];
 
-$intake = trim(
+$intakeRaw = trim(
     (string)($enrolmentInfo['intake_month'] ?? '')
+);
+
+$enrolmentDate = trim(
+    (string)($enrolmentInfo['enrolment_date'] ?? '')
 );
 
 $programme = $enrolmentInfo['course_name'] ?? '';
 
-// Get college grade scales
+$intake = 'Not recorded';
+
+if ($intakeRaw !== '') {
+
+    // Format: 2026-01
+    $intakeDate = DateTime::createFromFormat('!Y-m', $intakeRaw);
+
+    if ($intakeDate !== false) {
+
+        $intake = $intakeDate->format('F Y');
+
+    } else {
+
+        // Format: January 2026
+        $intakeDate = DateTime::createFromFormat('!F Y', $intakeRaw);
+
+        if ($intakeDate !== false) {
+
+            $intake = $intakeDate->format('F Y');
+
+        } else {
+
+            // Format: January
+            $monthDate = DateTime::createFromFormat('!F', $intakeRaw);
+
+            if ($monthDate !== false) {
+
+                // Use the original enrolment year.
+                $year = '';
+
+                if ($enrolmentDate !== '') {
+
+                    try {
+                        $date = new DateTime($enrolmentDate);
+                        $year = $date->format('Y');
+                    } catch (Exception $e) {
+                        $year = '';
+                    }
+                }
+
+                if ($year !== '') {
+                    $intake = $monthDate->format('F') . ' ' . $year;
+                } else {
+                    $intake = $monthDate->format('F');
+                }
+
+            } else {
+
+                // Keep any other existing intake format unchanged.
+                $intake = $intakeRaw;
+            }
+        }
+    }
+}
+
+// --------------------------------------------------
+// GET COLLEGE GRADE SCALES
+// --------------------------------------------------
+
 $stmt = $pdo->query("
     SELECT
         grade,
@@ -92,7 +166,10 @@ $stmt = $pdo->query("
 
 $gradeScales = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-// Grade calculation
+// --------------------------------------------------
+// GRADE CALCULATION
+// --------------------------------------------------
+
 function getGradeDetails($marks, $gradeScales)
 {
     $marks = round((float)$marks, 2);
@@ -103,7 +180,6 @@ function getGradeDetails($marks, $gradeScales)
         $maximum = (float)$scale['maximum_marks'];
 
         if ($marks >= $minimum && $marks <= $maximum) {
-
             return [
                 'grade' => $scale['grade']
             ];
@@ -117,62 +193,63 @@ function getGradeDetails($marks, $gradeScales)
 
 /*
 |--------------------------------------------------------------------------
-| GET PUBLISHED CAT AND FINAL EXAMINATIONS
+| GET PUBLISHED UNIT RESULTS
 |--------------------------------------------------------------------------
 */
 
 $stmt = $pdo->prepare("
     SELECT
-        ex.id AS examination_id,
-        ex.unit_id,
-        ex.exam_type,
-        ex.academic_year,
-        ex.semester,
-        ex.max_marks,
+        ums.id AS submission_id,
+        ums.unit_id,
+        ums.academic_year,
+        ums.intake_month,
+        ums.semester,
+        ums.submission_status,
+        ums.published_at,
 
         cu.unit_code,
         cu.unit_name,
 
-        er.id AS result_id,
-        er.marks_obtained
+        umi.id AS submission_item_id,
+        umi.cat_average,
+        umi.final_marks,
+        umi.overall_marks,
+        umi.grade,
+        umi.remarks
 
-    FROM exam_registrations reg
+    FROM unit_mark_submissions ums
 
-    INNER JOIN examinations ex
-        ON ex.id = reg.examination_id
+    INNER JOIN unit_mark_submission_items umi
+        ON umi.submission_id = ums.id
+
+    INNER JOIN enrolments en
+        ON en.id = umi.enrolment_id
 
     INNER JOIN course_units cu
-        ON cu.id = ex.unit_id
+        ON cu.id = ums.unit_id
 
-    LEFT JOIN exam_results er
-        ON er.registration_id = reg.id
-
-    WHERE reg.student_id = ?
-      AND reg.registration_status = 'registered'
-      AND ex.status = 'published'
-      AND ex.unit_id IS NOT NULL
-      AND ex.exam_type IN ('CAT', 'Final')
+    WHERE en.student_id = ?
+      AND ums.submission_status = 'published'
+      AND umi.overall_marks IS NOT NULL
 
     ORDER BY
-        ex.academic_year ASC,
-        ex.semester ASC,
+        ums.academic_year ASC,
+        ums.semester ASC,
         cu.unit_code ASC,
-        ex.id ASC
+        ums.published_at ASC
 ");
 
 $stmt->execute([$studentId]);
 
-$examRecords = $stmt->fetchAll(PDO::FETCH_ASSOC);
+$resultRecords = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-/*
-|--------------------------------------------------------------------------
-| GROUP EXAMINATIONS BY UNIT, YEAR AND SEMESTER
-|--------------------------------------------------------------------------
-*/
+// --------------------------------------------------
+// GROUP RESULTS BY UNIT, YEAR AND SEMESTER
+// --------------------------------------------------
 
 $unitGroups = [];
 
-foreach ($examRecords as $record) {
+foreach ($resultRecords as $record) {
 
     $unitId = (int)$record['unit_id'];
     $academicYear = (string)$record['academic_year'];
@@ -188,65 +265,17 @@ foreach ($examRecords as $record) {
             'unit_name' => $record['unit_name'],
             'academic_year' => $academicYear,
             'semester' => $semester,
-
-            'cat_exam_count' => 0,
-            'cat_result_count' => 0,
-            'cat_marks' => 0,
-            'cat_max_marks' => 0,
-
-            'final_marks' => null,
-            'final_max_marks' => 0,
-            'final_found' => false
+            'overall_marks' => $record['overall_marks'],
+            'grade' => $record['grade'],
+            'remarks' => $record['remarks'],
+            'published_at' => $record['published_at']
         ];
     }
-
-    $group =& $unitGroups[$key];
-
-    if ($record['exam_type'] === 'CAT') {
-
-        $group['cat_exam_count']++;
-
-        if (
-            $record['result_id'] !== null &&
-            $record['marks_obtained'] !== null &&
-            (float)$record['max_marks'] > 0
-        ) {
-
-            $group['cat_result_count']++;
-
-            $group['cat_marks'] +=
-                (float)$record['marks_obtained'];
-
-            $group['cat_max_marks'] +=
-                (float)$record['max_marks'];
-        }
-
-    } elseif ($record['exam_type'] === 'Final') {
-
-        if (
-            $record['result_id'] !== null &&
-            $record['marks_obtained'] !== null &&
-            (float)$record['max_marks'] > 0
-        ) {
-
-            $group['final_found'] = true;
-
-            $group['final_marks'] =
-                (float)$record['marks_obtained'];
-
-            $group['final_max_marks'] =
-                (float)$record['max_marks'];
-        }
-    }
-
-    unset($group);
 }
 
-/*
-|--------------------------------------------------------------------------
-| CALCULATE FINAL UNIT RESULTS
-|--------------------------------------------------------------------------
-*/
+// --------------------------------------------------
+// PREPARE STAGE RESULTS
+// --------------------------------------------------
 
 $stageResults = [];
 
@@ -256,77 +285,34 @@ $failedUnits = 0;
 
 foreach ($unitGroups as $group) {
 
-    // Final examination result must exist
-    if (!$group['final_found']) {
-        continue;
-    }
-
-    // All published CATs must have marks entered
-    if (
-        $group['cat_result_count'] !==
-        $group['cat_exam_count']
-    ) {
-        continue;
-    }
-
-    if ((float)$group['final_max_marks'] <= 0) {
-        continue;
-    }
-
-    /*
-     * CAT COMPONENT: 30%
-     */
-
-    $catContribution = 0;
-
-    if ($group['cat_max_marks'] > 0) {
-
-        $catPercentage =
-            (
-                $group['cat_marks'] /
-                $group['cat_max_marks']
-            ) * 100;
-
-        $catContribution = $catPercentage * 0.30;
-    }
-
-    /*
-     * FINAL COMPONENT: 70%
-     */
-
-    $finalPercentage =
-        (
-            $group['final_marks'] /
-            $group['final_max_marks']
-        ) * 100;
-
-    $finalContribution = $finalPercentage * 0.70;
-
-    /*
-     * OVERALL MARKS OUT OF 100
-     */
-
     $overallMarks = round(
-        $catContribution + $finalContribution,
+        (float)$group['overall_marks'],
         2
     );
 
     $overallMarks = min(100, max(0, $overallMarks));
 
-    // Calculate grade
-    $gradeDetails = getGradeDetails(
-        $overallMarks,
-        $gradeScales
-    );
-
-    $grade = strtoupper(
-        trim((string)$gradeDetails['grade'])
-    );
-
     /*
-     * REMARKS: PASS OR FAIL ONLY
+     * USE SAVED GRADE
+     *
+     * If a grade was not stored, use the college grade scale.
      */
 
+    $grade = trim((string)($group['grade'] ?? ''));
+
+    if ($grade === '') {
+
+        $gradeDetails = getGradeDetails(
+            $overallMarks,
+            $gradeScales
+        );
+
+        $grade = $gradeDetails['grade'];
+    }
+
+    $grade = strtoupper($grade);
+
+    // Remarks
     $remarks = ($overallMarks >= 40) ? 'PASS' : 'FAIL';
 
     $academicYear = $group['academic_year'];
@@ -361,11 +347,9 @@ foreach ($unitGroups as $group) {
     }
 }
 
-/*
-|--------------------------------------------------------------------------
-| SORT STAGES AND UNITS
-|--------------------------------------------------------------------------
-*/
+// --------------------------------------------------
+// SORT STAGES AND UNITS
+// --------------------------------------------------
 
 $semesterNumber = function ($semester) {
 
@@ -415,7 +399,7 @@ unset($stage);
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-<title>Provisional Result Slip | Xponent Global</title>
+<title>Provisional Result Slip | XPONENT TECHNICAL TRAINING COLLEGE</title>
 
 <link rel="stylesheet"
 href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
@@ -595,6 +579,8 @@ body {
     line-height: 1.35;
 }
 
+/* DESKTOP COLUMN WIDTHS */
+
 .result-table th:nth-child(1),
 .result-table td:nth-child(1) {
     width: 16%;
@@ -602,7 +588,7 @@ body {
 
 .result-table th:nth-child(2),
 .result-table td:nth-child(2) {
-    width: 44%;
+    width: 39%;
 }
 
 .result-table th:nth-child(3),
@@ -613,8 +599,9 @@ body {
 
 .result-table th:nth-child(4),
 .result-table td:nth-child(4) {
-    width: 11%;
+    width: 16%;
     text-align: center;
+    white-space: nowrap;
 }
 
 .result-table th:nth-child(5),
@@ -643,6 +630,8 @@ body {
 
 .grade-cell {
     text-align: center;
+    white-space: nowrap;
+    font-weight: bold;
 }
 
 .remarks-cell {
@@ -731,7 +720,7 @@ body {
 
     .result-table th:nth-child(2),
     .result-table td:nth-child(2) {
-        width: 39%;
+        width: 35%;
     }
 
     .result-table th:nth-child(3),
@@ -741,7 +730,9 @@ body {
 
     .result-table th:nth-child(4),
     .result-table td:nth-child(4) {
-        width: 12%;
+        width: 16%;
+        text-align: center;
+        white-space: nowrap;
     }
 
     .result-table th:nth-child(5),
@@ -811,6 +802,10 @@ body {
         color: #000 !important;
     }
 
+    .grade-cell {
+        white-space: nowrap !important;
+    }
+
 }
 
 </style>
@@ -849,12 +844,12 @@ body {
 
         <img
             src="/xponent_college/assets/images/dccp-africa-logo.webp"
-            alt="Xponent Global Technical Training College Logo"
+            alt="XPONENT TECHNICAL TRAINING COLLEGE Logo"
             class="college-logo"
         >
 
         <div class="college-name">
-            XPONENT GLOBAL TECHNICAL TRAINING COLLEGE
+            XPONENT TECHNICAL TRAINING COLLEGE
         </div>
 
         <div class="school-name">
@@ -893,7 +888,7 @@ body {
 
                 <strong>INTAKE:</strong>
 
-                <?= e($intake ?: 'Not recorded') ?>
+                <?= e($intake) ?>
 
             </div>
 
@@ -924,7 +919,7 @@ body {
             <p>
                 Your consolidated unit results will appear here
                 once the required CAT and Final examination results
-                have been entered and published by the college.
+                have been entered, approved and published by the college.
             </p>
 
         </div>
@@ -938,13 +933,9 @@ body {
                 <tr>
 
                     <th>Unit Code</th>
-
                     <th>Unit Title</th>
-
                     <th>Unit(s)</th>
-
                     <th>Grade</th>
-
                     <th>Remarks</th>
 
                 </tr>
@@ -1025,7 +1016,7 @@ body {
 
         &copy; <?= date('Y') ?>
 
-        XPONENT GLOBAL TECHNICAL TRAINING COLLEGE.
+        XPONENT TECHNICAL TRAINING COLLEGE.
 
         ALL RIGHTS RESERVED.
 

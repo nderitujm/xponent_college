@@ -8,6 +8,8 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
+date_default_timezone_set('Africa/Nairobi');
+
 function e($value)
 {
     return htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8');
@@ -160,10 +162,19 @@ $formattedPaymentDate = $paymentTimestamp
             margin-bottom: 25px;
         }
 
+        .institution-logo {
+            display: block;
+            width: 105px;
+            height: 105px;
+            object-fit: contain;
+            margin: 0 auto 12px;
+        }
+
         .receipt-header h1 {
             color: #10243a;
             margin: 0 0 8px;
             font-size: 25px;
+            font-weight: bold;
         }
 
         .receipt-header p {
@@ -313,6 +324,11 @@ $formattedPaymentDate = $paymentTimestamp
                 padding: 15px;
             }
 
+            .institution-logo {
+                width: 90px;
+                height: 90px;
+            }
+
             .actions {
                 display: none !important;
             }
@@ -327,6 +343,11 @@ $formattedPaymentDate = $paymentTimestamp
 
             .receipt {
                 padding: 20px;
+            }
+
+            .institution-logo {
+                width: 85px;
+                height: 85px;
             }
 
             .receipt-header h1 {
@@ -356,7 +377,13 @@ $formattedPaymentDate = $paymentTimestamp
 
     <div class="receipt-header">
 
-        <h1>Xponent Global Technical Training College</h1>
+        <img
+            src="../assets/images/dccp-africa-logo.webp"
+            alt="XPONENT TECHNICAL TRAINING COLLEGE Logo"
+            class="institution-logo"
+        >
+
+        <h1>XPONENT TECHNICAL TRAINING COLLEGE</h1>
 
         <p>Official Payment Receipt</p>
 
@@ -494,7 +521,7 @@ $formattedPaymentDate = $paymentTimestamp
 
         <p>
             This receipt was generated electronically by
-            Xponent Global Technical Training College.
+            XPONENT TECHNICAL TRAINING COLLEGE.
         </p>
 
         <p>Please keep this receipt for your records.</p>

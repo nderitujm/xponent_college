@@ -1,3 +1,4 @@
+
 <style>
 #xponent-preloader {
     position: fixed;
@@ -23,6 +24,7 @@
     text-align: center;
     color: #fff;
     font-family: Arial, sans-serif;
+    padding: 20px;
 }
 
 .xp-loader-animation {
@@ -63,9 +65,10 @@
 }
 
 .xp-loader-brand {
-    font-size: 24px;
+    font-size: 22px;
     font-weight: 800;
-    letter-spacing: 3px;
+    letter-spacing: 2px;
+    line-height: 1.5;
     color: #fff;
     margin-bottom: 7px;
 }
@@ -76,7 +79,7 @@
 
 .xp-loader-subtitle {
     font-size: 11px;
-    letter-spacing: 4px;
+    letter-spacing: 3px;
     color: #d6ad55;
     margin-bottom: 23px;
 }
@@ -103,7 +106,8 @@
 
 @media (max-width: 480px) {
     .xp-loader-brand {
-        font-size: 20px;
+        font-size: 18px;
+        letter-spacing: 1px;
     }
 
     .xp-loader-animation {
@@ -113,6 +117,11 @@
 
     .xp-loader-orbit {
         left: 38px;
+    }
+
+    .xp-loader-subtitle {
+        font-size: 9px;
+        letter-spacing: 2px;
     }
 }
 
@@ -127,6 +136,7 @@
 
 <div id="xponent-preloader">
     <div class="xp-loader-content">
+
         <div class="xp-loader-animation">
             <div class="xp-loader-ring"></div>
             <div class="xp-loader-inner"></div>
@@ -134,21 +144,23 @@
         </div>
 
         <div class="xp-loader-brand">
-            XPONENT <span>GLOBAL</span>
+            XPONENT <span>TECHNICAL</span>
         </div>
 
         <div class="xp-loader-subtitle">
-            TECHNICAL TRAINING COLLEGE
+            TRAINING COLLEGE
         </div>
 
         <div class="xp-loader-text">
             PLEASE WAIT...
         </div>
+
     </div>
 </div>
 
 <script>
 (function () {
+
     const preloader = document.getElementById('xponent-preloader');
 
     if (!preloader) return;
@@ -166,9 +178,11 @@
     }
 
     function isSamePageAnchor(link) {
+
         if (!link.hash) return false;
 
         try {
+
             const current = new URL(window.location.href);
             const target = new URL(link.href, window.location.href);
 
@@ -176,12 +190,20 @@
                    current.pathname === target.pathname &&
                    current.search === target.search &&
                    current.hash !== target.hash;
+
         } catch (error) {
             return false;
         }
     }
 
+    /*
+    |--------------------------------------------------------------------------
+    | Identify downloads and document previews
+    |--------------------------------------------------------------------------
+    */
+
     function isDocumentAction(control) {
+
         if (
             control.hasAttribute('download') ||
             control.hasAttribute('data-no-preloader') ||
@@ -193,7 +215,7 @@
 
         const href = control.getAttribute('href') || '';
 
-        // Protected document routes.
+        // Existing application document downloads.
         if (
             /download_application_document\.php/i.test(href) ||
             /application_document\.php/i.test(href)
@@ -201,7 +223,14 @@
             return true;
         }
 
-        // Common document preview/download extensions.
+        // Student learning material downloads.
+        if (
+            /download_learning_material\.php/i.test(href)
+        ) {
+            return true;
+        }
+
+        // Other direct document and image links.
         if (/\.(pdf|jpg|jpeg|png|gif|webp)(\?.*)?$/i.test(href)) {
             return true;
         }
@@ -209,7 +238,14 @@
         return false;
     }
 
+    /*
+    |--------------------------------------------------------------------------
+    | Handle clicks
+    |--------------------------------------------------------------------------
+    */
+
     document.addEventListener('click', function (event) {
+
         const target = event.target;
 
         const control = target instanceof Element
@@ -227,12 +263,11 @@
             return;
         }
 
-        // Never show the preloader for document downloads/previews.
-        if (isDocumentAction(control)) {
-            return;
-        }
+        // Never show the preloader for document downloads.
+        if (isDocumentAction(control)) return;
 
         if (control.tagName === 'A') {
+
             if (
                 control.target === '_blank' ||
                 event.ctrlKey ||
@@ -257,6 +292,7 @@
             }
 
             try {
+
                 const url = new URL(control.href, window.location.href);
 
                 if (
@@ -265,6 +301,7 @@
                 ) {
                     showPreloader();
                 }
+
             } catch (error) {
                 return;
             }
@@ -282,9 +319,17 @@
         showPreloader();
 
         hideTimer = setTimeout(hidePreloader, 1200);
+
     });
 
+    /*
+    |--------------------------------------------------------------------------
+    | Handle form submissions
+    |--------------------------------------------------------------------------
+    */
+
     document.addEventListener('submit', function (event) {
+
         if (event.defaultPrevented) return;
 
         const form = event.target;
@@ -297,21 +342,39 @@
         }
 
         showPreloader();
+
     });
 
+    /*
+    |--------------------------------------------------------------------------
+    | Hide preloader when page is ready
+    |--------------------------------------------------------------------------
+    */
+
     if (document.readyState === 'loading') {
+
         document.addEventListener('DOMContentLoaded', hidePreloader, {
             once: true
         });
+
     } else {
+
         hidePreloader();
+
     }
 
     window.addEventListener('pageshow', hidePreloader);
+
+    /*
+    |--------------------------------------------------------------------------
+    | Public preloader controls
+    |--------------------------------------------------------------------------
+    */
 
     window.xponentPreloader = {
         show: showPreloader,
         hide: hidePreloader
     };
+
 })();
 </script>
