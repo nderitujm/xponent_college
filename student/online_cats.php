@@ -1,43 +1,20 @@
-```php
+
 <?php
 
-/*
-|--------------------------------------------------------------------------
-| TIMEZONE
-|--------------------------------------------------------------------------
-| CAT schedules are interpreted using Kenya local time.
-*/
-
 date_default_timezone_set('Africa/Nairobi');
-
 require_once __DIR__ . '/auth.php';
-
-/* =====================================================
-   HELPER FUNCTIONS
-===================================================== */
 
 function e($value)
 {
     return htmlspecialchars((string)($value ?? ''), ENT_QUOTES, 'UTF-8');
 }
 
-/* =====================================================
-   STUDENT INFORMATION
-===================================================== */
-
 $studentUserId = (int)($_SESSION['student_user_id'] ?? 0);
-
-$message = '';
-$error = '';
 
 if ($studentUserId <= 0) {
     http_response_code(403);
     exit('Your student session could not be verified.');
 }
-
-/* =====================================================
-   CSRF TOKEN
-===================================================== */
 
 if (empty($_SESSION['online_cat_csrf_token'])) {
     $_SESSION['online_cat_csrf_token'] = bin2hex(random_bytes(32));
@@ -46,13 +23,9 @@ if (empty($_SESSION['online_cat_csrf_token'])) {
 $csrfToken = $_SESSION['online_cat_csrf_token'];
 
 $onlineCats = [];
-
-/* =====================================================
-   GET STUDENT'S PUBLISHED ONLINE CATS
-===================================================== */
+$error = '';
 
 try {
-
     $stmt = $pdo->prepare("
         SELECT
             oc.id,
@@ -67,24 +40,16 @@ try {
             oc.intake_month,
             oc.semester,
             oc.cat_status,
-
             cu.unit_code,
             cu.unit_name,
-
             c.course_name,
-
             sp.id AS student_profile_id,
 
             (
                 SELECT COUNT(*)
                 FROM online_cat_attempts oca
-
-                INNER JOIN enrolments en2
-                    ON en2.id = oca.enrolment_id
-
-                INNER JOIN student_profiles sp2
-                    ON sp2.id = en2.student_id
-
+                INNER JOIN enrolments en2 ON en2.id = oca.enrolment_id
+                INNER JOIN student_profiles sp2 ON sp2.id = en2.student_id
                 WHERE oca.online_cat_id = oc.id
                   AND sp2.user_id = sp.user_id
             ) AS attempt_count,
@@ -104,26 +69,17 @@ try {
 
         FROM online_cats oc
 
-        INNER JOIN course_units cu
-            ON cu.id = oc.unit_id
-
-        INNER JOIN courses c
-            ON c.id = cu.course_id
-
-        INNER JOIN student_profiles sp
-            ON sp.user_id = ?
+        INNER JOIN course_units cu ON cu.id = oc.unit_id
+        INNER JOIN courses c ON c.id = cu.course_id
+        INNER JOIN student_profiles sp ON sp.user_id = ?
 
         LEFT JOIN online_cat_attempts latest_attempt
             ON latest_attempt.id = (
                 SELECT oca.id
                 FROM online_cat_attempts oca
-
-                INNER JOIN enrolments en3
-                    ON en3.id = oca.enrolment_id
-
+                INNER JOIN enrolments en3 ON en3.id = oca.enrolment_id
                 WHERE oca.online_cat_id = oc.id
                   AND en3.student_id = sp.id
-
                 ORDER BY oca.attempt_number DESC, oca.id DESC
                 LIMIT 1
             )
@@ -133,31 +89,25 @@ try {
           AND c.course_status = 'active'
 
           AND EXISTS (
-
               SELECT 1
-
               FROM enrolments en
-
               WHERE en.student_id = sp.id
                 AND en.course_id = cu.course_id
                 AND en.enrolment_status = 'active'
 
                 AND CONVERT(en.academic_year USING utf8mb4)
                     COLLATE utf8mb4_unicode_ci
-                    =
-                    CONVERT(oc.academic_year USING utf8mb4)
+                    = CONVERT(oc.academic_year USING utf8mb4)
                     COLLATE utf8mb4_unicode_ci
 
                 AND CONVERT(COALESCE(en.intake_month, '') USING utf8mb4)
                     COLLATE utf8mb4_unicode_ci
-                    =
-                    CONVERT(COALESCE(oc.intake_month, '') USING utf8mb4)
+                    = CONVERT(COALESCE(oc.intake_month, '') USING utf8mb4)
                     COLLATE utf8mb4_unicode_ci
 
                 AND CONVERT(en.semester USING utf8mb4)
                     COLLATE utf8mb4_unicode_ci
-                    =
-                    CONVERT(oc.semester USING utf8mb4)
+                    = CONVERT(oc.semester USING utf8mb4)
                     COLLATE utf8mb4_unicode_ci
           )
 
@@ -165,43 +115,135 @@ try {
             oc.academic_year DESC,
             oc.semester,
             cu.unit_code,
-            oc.cat_number
+            CAST(oc.cat_number AS UNSIGNED)
     ");
 
     $stmt->execute([$studentUserId]);
-
     $onlineCats = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
 } catch (Throwable $ex) {
 
     error_log('Student Online CAT error: ' . $ex->getMessage());
-
-    $onlineCats = [];
-
     $error = 'Unable to load online CATs at the moment. Please try again later.';
 }
 
 /* =====================================================
-   DETERMINE CAT AVAILABILITY USING KENYA TIME
+   GROUP CATs BY ACADEMIC YEAR AND SEMESTER / TERM
+===================================================== */
+
+$onlineCatGroups = [];
+
+foreach ($onlineCats as $cat) {
+
+    $year = trim((string)($cat['academic_year'] ?? '')) ?: 'Academic Year Not Specified';
+
+    $rawPeriod = trim((string)($cat['semester'] ?? ''));
+
+    if (preg_match('/^(semester|term)\s*([1-3])$/i', $rawPeriod, $matches)) {
+
+        $type = ucfirst(strtolower($matches[1]));
+        $number = (int)$matches[2];
+
+        $periodLabel = $type . ' ' . $number;
+
+        $periodOrder = $type === 'Semester'
+            ? $number
+            : 3 + $number;
+
+    } else {
+
+        $periodLabel = $rawPeriod !== '' ? $rawPeriod : 'Unspecified Period';
+        $periodOrder = 99;
+    }
+
+    $key = $year . '|' . strtolower($periodLabel);
+
+    if (!isset($onlineCatGroups[$key])) {
+
+        $onlineCatGroups[$key] = [
+            'academic_year' => $year,
+            'period_label' => $periodLabel,
+            'period_order' => $periodOrder,
+            'cats' => []
+        ];
+    }
+
+    $onlineCatGroups[$key]['cats'][] = $cat;
+}
+
+$onlineCatGroups = array_values($onlineCatGroups);
+
+usort($onlineCatGroups, function ($a, $b) {
+
+    $yearOrder = strnatcmp(
+        (string)$b['academic_year'],
+        (string)$a['academic_year']
+    );
+
+    return $yearOrder !== 0
+        ? $yearOrder
+        : ((int)$a['period_order'] <=> (int)$b['period_order']);
+});
+
+/* =====================================================
+   PREPARE HORIZONTAL ROW DETAILS
+===================================================== */
+
+foreach ($onlineCatGroups as &$group) {
+
+    $units = [];
+    $courses = [];
+
+    foreach ($group['cats'] as $cat) {
+
+        $unitCode = trim((string)($cat['unit_code'] ?? ''));
+        $unitName = trim((string)($cat['unit_name'] ?? ''));
+
+        $unitKey = $unitCode !== '' ? $unitCode : $unitName;
+
+        if ($unitKey !== '') {
+            $units[$unitKey] = true;
+        }
+
+        $courseName = trim((string)($cat['course_name'] ?? ''));
+
+        if ($courseName !== '') {
+            $courses[$courseName] = true;
+        }
+    }
+
+    $group['unit_count'] = count($units);
+
+    $courseList = array_keys($courses);
+
+    $group['course_label'] = count($courseList) === 1
+        ? $courseList[0]
+        : (count($courseList) > 1
+            ? implode(', ', $courseList)
+            : 'Course not specified');
+}
+
+unset($group);
+
+/* =====================================================
+   CAT AVAILABILITY
 ===================================================== */
 
 function getCatAvailability($cat)
 {
     $timezone = new DateTimeZone('Africa/Nairobi');
-
     $now = new DateTimeImmutable('now', $timezone);
 
     try {
 
         if (!empty($cat['available_from'])) {
 
-            $openingTime = new DateTimeImmutable(
+            $opening = new DateTimeImmutable(
                 $cat['available_from'],
                 $timezone
             );
 
-            if ($now < $openingTime) {
-
+            if ($now < $opening) {
                 return [
                     'label' => 'Upcoming',
                     'class' => 'upcoming'
@@ -211,13 +253,12 @@ function getCatAvailability($cat)
 
         if (!empty($cat['available_until'])) {
 
-            $closingTime = new DateTimeImmutable(
+            $closing = new DateTimeImmutable(
                 $cat['available_until'],
                 $timezone
             );
 
-            if ($now >= $closingTime) {
-
+            if ($now >= $closing) {
                 return [
                     'label' => 'Closed',
                     'class' => 'closed'
@@ -250,9 +291,6 @@ $totalCats = count($onlineCats);
 $availableCats = 0;
 $upcomingCats = 0;
 $closedCats = 0;
-$inProgressCats = 0;
-$submittedCats = 0;
-$markedCats = 0;
 
 foreach ($onlineCats as $cat) {
 
@@ -270,19 +308,6 @@ foreach ($onlineCats as $cat) {
 
         $closedCats++;
     }
-
-    if (($cat['latest_attempt_status'] ?? '') === 'in_progress') {
-
-        $inProgressCats++;
-
-    } elseif (($cat['latest_attempt_status'] ?? '') === 'submitted') {
-
-        $submittedCats++;
-
-    } elseif (($cat['latest_attempt_status'] ?? '') === 'marked') {
-
-        $markedCats++;
-    }
 }
 
 ?>
@@ -293,7 +318,6 @@ foreach ($onlineCats as $cat) {
 <head>
 
 <meta charset="UTF-8">
-
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
 <title>Online CATs | XPONENT TECHNICAL TRAINING COLLEGE</title>
@@ -310,7 +334,6 @@ foreach ($onlineCats as $cat) {
     --text: #243447;
     --muted: #718096;
     --green: #16834a;
-    --red: #c0392b;
 }
 
 * {
@@ -330,35 +353,19 @@ body {
     padding: 0 18px;
 }
 
-/* =====================================================
-   PAGE HEADER
-===================================================== */
+/* PAGE HEADER */
 
 .page-header {
-    background: linear-gradient(
-        120deg,
-        var(--navy),
-        var(--navy-light)
-    );
-
+    background: linear-gradient(120deg, var(--navy), var(--navy-light));
     color: white;
-
     border-radius: 12px;
-
     padding: 27px;
-
     margin-bottom: 22px;
-
     border-bottom: 4px solid var(--gold);
-
     display: flex;
-
     align-items: flex-start;
-
     justify-content: space-between;
-
     gap: 25px;
-
     flex-wrap: wrap;
 }
 
@@ -379,57 +386,31 @@ body {
     line-height: 1.6;
 }
 
-/* =====================================================
-   BACK TO DASHBOARD BUTTON - TOP RIGHT
-===================================================== */
-
 .back-link {
     display: inline-flex;
-
     align-items: center;
-
     justify-content: center;
-
     gap: 9px;
-
     flex-shrink: 0;
-
     margin-left: auto;
-
     padding: 12px 17px;
-
     background: var(--gold);
-
     color: var(--navy);
-
     text-decoration: none;
-
     font-size: 13px;
-
     font-weight: 700;
-
     border-radius: 7px;
-
     white-space: nowrap;
-
     transition: .25s ease;
-
-    box-shadow: 0 4px 12px rgba(0, 0, 0, .12);
+    box-shadow: 0 4px 12px rgba(0,0,0,.12);
 }
 
 .back-link:hover {
     background: var(--gold-light);
-
-    color: var(--navy);
-
     transform: translateY(-2px);
-
-    box-shadow: 0 6px 16px rgba(0, 0, 0, .18);
 }
 
-/* =====================================================
-   SUMMARY CARDS
-===================================================== */
+/* SUMMARY STATISTICS */
 
 .summary-grid {
     display: grid;
@@ -459,9 +440,7 @@ body {
     color: var(--navy);
 }
 
-/* =====================================================
-   GENERAL CARDS
-===================================================== */
+/* MAIN CARD */
 
 .card {
     background: white;
@@ -469,30 +448,164 @@ body {
     border-radius: 12px;
     padding: 23px;
     margin-bottom: 22px;
-    box-shadow: 0 3px 12px rgba(16, 36, 58, .04);
+    box-shadow: 0 3px 12px rgba(16,36,58,.04);
 }
 
-.card h2 {
+.card > h2 {
     margin: 0 0 18px;
     color: var(--navy);
     font-size: 19px;
 }
 
-/* =====================================================
-   CAT LIST
-===================================================== */
+/* HORIZONTAL SEMESTER / TERM ROWS */
+
+.period-panel {
+    margin-bottom: 13px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    background: white;
+    box-shadow: 0 2px 8px rgba(16,36,58,.04);
+    overflow: hidden;
+}
+
+.period-panel:last-child {
+    margin-bottom: 0;
+}
+
+.period-row {
+    list-style: none;
+    min-height: 78px;
+    display: grid;
+    grid-template-columns: 54px minmax(190px,1fr) minmax(180px,1.2fr) auto auto;
+    align-items: center;
+    gap: 18px;
+    padding: 12px 17px;
+    cursor: pointer;
+    transition: background .2s ease;
+}
+
+.period-row::-webkit-details-marker {
+    display: none;
+}
+
+.period-row::marker {
+    content: '';
+}
+
+.period-row:hover {
+    background: #fbfcfe;
+}
+
+/* NUMBER CIRCLE */
+
+.period-number {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #fff5dc;
+    color: #85600e;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+/* PERIOD AND YEAR */
+
+.period-information {
+    min-width: 0;
+}
+
+.period-information h3 {
+    margin: 0 0 5px;
+    color: var(--navy);
+    font-size: 14px;
+    font-weight: 700;
+}
+
+.period-information p {
+    margin: 0;
+    color: var(--muted);
+    font-size: 11px;
+}
+
+/* COURSE NAME */
+
+.period-course {
+    min-width: 0;
+    color: var(--text);
+    font-size: 13px;
+    text-align: center;
+    overflow-wrap: anywhere;
+}
+
+/* UNIT COUNT */
+
+.period-unit-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 7px 12px;
+    border-radius: 20px;
+    background: #eef3f8;
+    color: var(--navy-light);
+    font-size: 11px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+/* VIEW CAT BUTTON */
+
+.view-cats-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 11px;
+    min-width: 106px;
+    padding: 10px 14px;
+    border-radius: 5px;
+    background: var(--navy);
+    color: white;
+    font-size: 11px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.view-cats-arrow {
+    display: inline-block;
+    font-size: 12px;
+    transition: transform .2s ease;
+}
+
+.period-panel[open] .view-cats-arrow {
+    transform: rotate(180deg);
+}
+
+.period-panel[open] .period-row {
+    border-bottom: 1px solid var(--border);
+    background: #fbfcfe;
+}
+
+.period-content {
+    padding: 17px;
+    background: white;
+}
+
+/* CAT LIST */
 
 .cat-list {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(2,minmax(0,1fr));
     gap: 17px;
 }
 
 .cat-item {
+    min-width: 0;
     border: 1px solid var(--border);
     border-radius: 10px;
     padding: 19px;
-    background: #fff;
+    background: white;
     border-top: 4px solid var(--gold);
 }
 
@@ -528,9 +641,7 @@ body {
     line-height: 1.5;
 }
 
-/* =====================================================
-   CAT DETAILS
-===================================================== */
+/* CAT DETAILS */
 
 .cat-details {
     border-top: 1px solid var(--border);
@@ -555,9 +666,7 @@ body {
     text-align: right;
 }
 
-/* =====================================================
-   STATUS BADGES
-===================================================== */
+/* STATUS BADGES */
 
 .status {
     display: inline-block;
@@ -594,9 +703,7 @@ body {
     color: #936300;
 }
 
-/* =====================================================
-   INSTRUCTIONS
-===================================================== */
+/* LECTURER INSTRUCTIONS */
 
 .instructions {
     background: #f8fafc;
@@ -614,9 +721,7 @@ body {
     margin: 6px 0 0;
 }
 
-/* =====================================================
-   BUTTONS
-===================================================== */
+/* CAT BUTTONS */
 
 .cat-actions {
     display: flex;
@@ -672,9 +777,7 @@ body {
     align-self: center;
 }
 
-/* =====================================================
-   EMPTY STATE
-===================================================== */
+/* EMPTY STATE */
 
 .empty {
     text-align: center;
@@ -697,9 +800,7 @@ body {
     line-height: 1.6;
 }
 
-/* =====================================================
-   ERROR MESSAGE
-===================================================== */
+/* ERROR MESSAGE */
 
 .alert {
     padding: 14px 17px;
@@ -715,22 +816,70 @@ body {
     border: 1px solid #f2c1bd;
 }
 
-/* =====================================================
-   RESPONSIVE DESIGN
-===================================================== */
+/* TABLET */
 
-@media(max-width: 850px) {
+@media (max-width: 900px) {
+
+    .period-row {
+        grid-template-columns: 44px minmax(150px,1fr) auto auto;
+        gap: 12px;
+    }
+
+    .period-course {
+        display: none;
+    }
+}
+
+/* MOBILE */
+
+@media (max-width: 700px) {
 
     .summary-grid {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-template-columns: repeat(2,minmax(0,1fr));
     }
 
     .cat-list {
         grid-template-columns: 1fr;
     }
+
+    .period-row {
+        grid-template-columns: 38px minmax(0,1fr) auto;
+        gap: 10px;
+        padding: 12px;
+    }
+
+    .period-number {
+        grid-column: 1;
+        grid-row: 1;
+    }
+
+    .period-information {
+        grid-column: 2 / 4;
+        grid-row: 1;
+    }
+
+    .period-course {
+        display: block;
+        grid-column: 2 / 4;
+        grid-row: 2;
+        text-align: left;
+        font-size: 12px;
+    }
+
+    .period-unit-count {
+        grid-column: 2;
+        grid-row: 3;
+        justify-self: start;
+    }
+
+    .view-cats-button {
+        grid-column: 3;
+        grid-row: 3;
+        min-width: 100px;
+    }
 }
 
-@media(max-width: 500px) {
+@media (max-width: 500px) {
 
     .container {
         margin: 18px auto;
@@ -756,7 +905,7 @@ body {
     }
 
     .card {
-        padding: 17px;
+        padding: 15px;
     }
 
     .summary-grid {
@@ -769,6 +918,14 @@ body {
 
     .summary-card strong {
         font-size: 21px;
+    }
+
+    .period-content {
+        padding: 12px;
+    }
+
+    .cat-item {
+        padding: 15px;
     }
 
     .cat-top {
@@ -784,9 +941,7 @@ body {
 
 <div class="container">
 
-    <!-- =================================================
-         PAGE HEADER
-    ================================================== -->
+    <!-- PAGE HEADER -->
 
     <div class="page-header">
 
@@ -796,14 +951,10 @@ body {
 
             <p>
                 Welcome, <?= e($studentUser['full_name'] ?? 'Student') ?>.
-
-                View online continuous assessment tests assigned
-                to your enrolled course units.
+                View online continuous assessment tests assigned to your enrolled course units.
             </p>
 
         </div>
-
-        <!-- BACK TO STUDENT DASHBOARD - TOP RIGHT -->
 
         <a href="dashboard.php" class="back-link">
             <span>&larr;</span>
@@ -811,10 +962,6 @@ body {
         </a>
 
     </div>
-
-    <!-- =================================================
-         ERROR MESSAGE
-    ================================================== -->
 
     <?php if ($error): ?>
 
@@ -824,9 +971,7 @@ body {
 
     <?php endif; ?>
 
-    <!-- =================================================
-         SUMMARY STATISTICS
-    ================================================== -->
+    <!-- SUMMARY STATISTICS -->
 
     <div class="summary-grid">
 
@@ -852,9 +997,7 @@ body {
 
     </div>
 
-    <!-- =================================================
-         ONLINE CAT ASSESSMENTS
-    ================================================== -->
+    <!-- ONLINE CAT ASSESSMENTS -->
 
     <div class="card">
 
@@ -869,8 +1012,7 @@ body {
                 <h3>No Online CATs Available</h3>
 
                 <p>
-                    There are currently no published online CATs for your
-                    active course enrolment.
+                    There are currently no published online CATs for your active course enrolment.
                 </p>
 
                 <p>
@@ -881,348 +1023,341 @@ body {
 
         <?php else: ?>
 
-            <div class="cat-list">
+            <?php foreach ($onlineCatGroups as $groupIndex => $group): ?>
 
-                <?php foreach ($onlineCats as $cat): ?>
+                <details class="period-panel">
 
-                    <?php
+                    <summary class="period-row">
 
-                    $availability = getCatAvailability($cat);
+                        <div class="period-number">
+                            <?= (int)$groupIndex + 1 ?>
+                        </div>
 
-                    $attemptStatus = $cat['latest_attempt_status'] ?? '';
+                        <div class="period-information">
 
-                    $isInProgress = $attemptStatus === 'in_progress';
+                            <h3><?= e($group['period_label']) ?></h3>
 
-                    $isSubmitted = $attemptStatus === 'submitted';
-
-                    $isMarked = $attemptStatus === 'marked';
-
-                    $canStart = (
-                        $availability['class'] === 'available' &&
-                        $attemptStatus === ''
-                    );
-
-                    ?>
-
-                    <div class="cat-item">
-
-                        <div class="cat-top">
-
-                            <div>
-
-                                <span class="cat-number">
-                                    CAT <?= (int)$cat['cat_number'] ?>
-                                </span>
-
-                                <h3><?= e($cat['title']) ?></h3>
-
-                                <div class="unit-name">
-
-                                    <?= e($cat['unit_code']) ?>
-
-                                    -
-
-                                    <?= e($cat['unit_name']) ?>
-
-                                </div>
-
-                            </div>
-
-                            <?php if ($isInProgress): ?>
-
-                                <span class="status in_progress">
-                                    In Progress
-                                </span>
-
-                            <?php elseif ($isSubmitted): ?>
-
-                                <span class="status submitted">
-                                    Submitted
-                                </span>
-
-                            <?php elseif ($isMarked): ?>
-
-                                <span class="status marked">
-                                    Marked
-                                </span>
-
-                            <?php else: ?>
-
-                                <span class="status <?= e($availability['class']) ?>">
-                                    <?= e($availability['label']) ?>
-                                </span>
-
-                            <?php endif; ?>
+                            <p>
+                                Academic Year:
+                                <?= e($group['academic_year']) ?>
+                            </p>
 
                         </div>
 
-                        <!-- CAT DETAILS -->
+                        <div class="period-course">
+                            <?= e($group['course_label']) ?>
+                        </div>
 
-                        <div class="cat-details">
+                        <div class="period-unit-count">
 
-                            <div class="detail-row">
+                            <?= (int)$group['unit_count'] ?>
 
-                                <span>Course</span>
-
-                                <strong>
-                                    <?= e($cat['course_name']) ?>
-                                </strong>
-
-                            </div>
-
-                            <div class="detail-row">
-
-                                <span>Academic Year</span>
-
-                                <strong>
-                                    <?= e($cat['academic_year']) ?>
-                                </strong>
-
-                            </div>
-
-                            <div class="detail-row">
-
-                                <span>Intake</span>
-
-                                <strong>
-                                    <?= e($cat['intake_month'] ?: 'All Intakes') ?>
-                                </strong>
-
-                            </div>
-
-                            <div class="detail-row">
-
-                                <span>Semester</span>
-
-                                <strong>
-                                    <?= e($cat['semester']) ?>
-                                </strong>
-
-                            </div>
-
-                            <div class="detail-row">
-
-                                <span>Total Marks</span>
-
-                                <strong>
-                                    <?= number_format((float)$cat['total_marks'], 2) ?>
-                                </strong>
-
-                            </div>
-
-                            <div class="detail-row">
-
-                                <span>Duration</span>
-
-                                <strong>
-                                    <?= $cat['duration_minutes']
-                                        ? (int)$cat['duration_minutes'] . ' minutes'
-                                        : 'Not specified'
-                                    ?>
-                                </strong>
-
-                            </div>
-
-                            <div class="detail-row">
-
-                                <span>Opening</span>
-
-                                <strong>
-                                    <?= $cat['available_from']
-                                        ? e(date(
-                                            'd M Y, H:i',
-                                            strtotime($cat['available_from'])
-                                        ))
-                                        : 'Not specified'
-                                    ?>
-                                </strong>
-
-                            </div>
-
-                            <div class="detail-row">
-
-                                <span>Closing</span>
-
-                                <strong>
-                                    <?= $cat['available_until']
-                                        ? e(date(
-                                            'd M Y, H:i',
-                                            strtotime($cat['available_until'])
-                                        ))
-                                        : 'Not specified'
-                                    ?>
-                                </strong>
-
-                            </div>
-
-                            <div class="detail-row">
-
-                                <span>Questions</span>
-
-                                <strong>
-                                    <?= (int)$cat['question_count'] ?>
-                                </strong>
-
-                            </div>
-
-                            <?php if ((int)$cat['attempt_count'] > 0): ?>
-
-                                <div class="detail-row">
-
-                                    <span>Attempts started</span>
-
-                                    <strong>
-                                        <?= (int)$cat['attempt_count'] ?>
-                                    </strong>
-
-                                </div>
-
-                                <div class="detail-row">
-
-                                    <span>Latest attempt</span>
-
-                                    <strong>
-                                        <?= e(ucwords(
-                                            str_replace(
-                                                '_',
-                                                ' ',
-                                                $attemptStatus
-                                            )
-                                        )) ?>
-                                    </strong>
-
-                                </div>
-
-                            <?php endif; ?>
+                            <?= (int)$group['unit_count'] === 1 ? 'Unit' : 'Units' ?>
 
                         </div>
 
-                        <!-- LECTURER'S INSTRUCTIONS -->
+                        <div class="view-cats-button">
 
-                        <?php if (!empty($cat['instructions'])): ?>
+                            View CATs
+                            <span class="view-cats-arrow">▼</span>
 
-                            <div class="instructions">
+                        </div>
 
-                                <strong>Lecturer's Instructions</strong>
+                    </summary>
 
-                                <p><?= e($cat['instructions']) ?></p>
+                    <div class="period-content">
 
-                            </div>
+                        <div class="cat-list">
 
-                        <?php endif; ?>
+                            <?php foreach ($group['cats'] as $cat): ?>
 
-                        <!-- CAT ACTIONS -->
+                                <?php
 
-                        <div class="cat-actions">
+                                $availability = getCatAvailability($cat);
 
-                            <?php if ($isInProgress): ?>
+                                $attemptStatus = $cat['latest_attempt_status'] ?? '';
 
-                                <form method="POST" action="start_online_cat.php">
+                                $isInProgress = $attemptStatus === 'in_progress';
+                                $isSubmitted = $attemptStatus === 'submitted';
+                                $isMarked = $attemptStatus === 'marked';
 
-                                    <input
-                                        type="hidden"
-                                        name="csrf_token"
-                                        value="<?= e($csrfToken) ?>"
-                                    >
+                                $canStart = (
+                                    $availability['class'] === 'available' &&
+                                    $attemptStatus === ''
+                                );
 
-                                    <input
-                                        type="hidden"
-                                        name="online_cat_id"
-                                        value="<?= (int)$cat['id'] ?>"
-                                    >
+                                ?>
 
-                                    <button type="submit" class="btn btn-gold">
-                                        Continue CAT
-                                    </button>
+                                <div class="cat-item">
 
-                                </form>
+                                    <div class="cat-top">
 
-                            <?php elseif ($canStart): ?>
+                                        <div>
 
-                                <?php if ((int)$cat['question_count'] > 0): ?>
+                                            <span class="cat-number">
+                                                CAT <?= (int)$cat['cat_number'] ?>
+                                            </span>
 
-                                    <form method="POST" action="start_online_cat.php">
+                                            <h3><?= e($cat['title']) ?></h3>
 
-                                        <input
-                                            type="hidden"
-                                            name="csrf_token"
-                                            value="<?= e($csrfToken) ?>"
-                                        >
+                                            <div class="unit-name">
 
-                                        <input
-                                            type="hidden"
-                                            name="online_cat_id"
-                                            value="<?= (int)$cat['id'] ?>"
-                                        >
+                                                <?= e($cat['unit_code']) ?>
+                                                -
+                                                <?= e($cat['unit_name']) ?>
 
-                                        <button type="submit" class="btn btn-primary">
-                                            Start CAT
-                                        </button>
+                                            </div>
 
-                                    </form>
+                                        </div>
 
-                                <?php else: ?>
+                                        <?php if ($isInProgress): ?>
 
-                                    <button class="btn btn-disabled" disabled>
-                                        Questions Not Available
-                                    </button>
+                                            <span class="status in_progress">
+                                                In Progress
+                                            </span>
 
-                                <?php endif; ?>
+                                        <?php elseif ($isSubmitted): ?>
 
-                            <?php elseif ($isSubmitted): ?>
+                                            <span class="status submitted">
+                                                Submitted
+                                            </span>
 
-                                <button class="btn btn-disabled" disabled>
-                                    Awaiting Marking
-                                </button>
+                                        <?php elseif ($isMarked): ?>
 
-                            <?php elseif ($isMarked): ?>
+                                            <span class="status marked">
+                                                Marked
+                                            </span>
 
-                                <a
-                                    href="online_cat_result.php?attempt_id=<?= (int)$cat['latest_attempt_id'] ?>"
-                                    class="btn btn-primary"
-                                >
-                                    View Result
-                                </a>
+                                        <?php else: ?>
 
-                                <span class="score">
+                                            <span class="status <?= e($availability['class']) ?>">
+                                                <?= e($availability['label']) ?>
+                                            </span>
 
-                                    <?= number_format(
-                                        (float)$cat['latest_marks_obtained'],
-                                        2
-                                    ) ?>
+                                        <?php endif; ?>
 
-                                    /
+                                    </div>
 
-                                    <?= number_format(
-                                        (float)$cat['total_marks'],
-                                        2
-                                    ) ?>
+                                    <!-- CAT DETAILS -->
 
-                                    marks
+                                    <div class="cat-details">
 
-                                </span>
+                                        <div class="detail-row">
+                                            <span>Course</span>
+                                            <strong><?= e($cat['course_name']) ?></strong>
+                                        </div>
 
-                            <?php elseif ($availability['class'] === 'upcoming'): ?>
+                                        <div class="detail-row">
+                                            <span>Academic Year</span>
+                                            <strong><?= e($cat['academic_year']) ?></strong>
+                                        </div>
 
-                                <button class="btn btn-disabled" disabled>
-                                    Not Yet Available
-                                </button>
+                                        <div class="detail-row">
+                                            <span>Intake</span>
+                                            <strong><?= e($cat['intake_month'] ?: 'All Intakes') ?></strong>
+                                        </div>
 
-                            <?php else: ?>
+                                        <div class="detail-row">
+                                            <span>Semester / Term</span>
+                                            <strong><?= e($cat['semester']) ?></strong>
+                                        </div>
 
-                                <button class="btn btn-disabled" disabled>
-                                    CAT Closed
-                                </button>
+                                        <div class="detail-row">
+                                            <span>Total Marks</span>
+                                            <strong><?= number_format((float)$cat['total_marks'], 2) ?></strong>
+                                        </div>
 
-                            <?php endif; ?>
+                                        <div class="detail-row">
+
+                                            <span>Duration</span>
+
+                                            <strong>
+                                                <?= $cat['duration_minutes']
+                                                    ? (int)$cat['duration_minutes'] . ' minutes'
+                                                    : 'Not specified'
+                                                ?>
+                                            </strong>
+
+                                        </div>
+
+                                        <div class="detail-row">
+
+                                            <span>Opening</span>
+
+                                            <strong>
+                                                <?= $cat['available_from']
+                                                    ? e(date('d M Y, H:i', strtotime($cat['available_from'])))
+                                                    : 'Not specified'
+                                                ?>
+                                            </strong>
+
+                                        </div>
+
+                                        <div class="detail-row">
+
+                                            <span>Closing</span>
+
+                                            <strong>
+                                                <?= $cat['available_until']
+                                                    ? e(date('d M Y, H:i', strtotime($cat['available_until'])))
+                                                    : 'Not specified'
+                                                ?>
+                                            </strong>
+
+                                        </div>
+
+                                        <div class="detail-row">
+                                            <span>Questions</span>
+                                            <strong><?= (int)$cat['question_count'] ?></strong>
+                                        </div>
+
+                                        <?php if ((int)$cat['attempt_count'] > 0): ?>
+
+                                            <div class="detail-row">
+                                                <span>Attempts started</span>
+                                                <strong><?= (int)$cat['attempt_count'] ?></strong>
+                                            </div>
+
+                                            <div class="detail-row">
+
+                                                <span>Latest attempt</span>
+
+                                                <strong>
+                                                    <?= e(ucwords(str_replace('_', ' ', $attemptStatus))) ?>
+                                                </strong>
+
+                                            </div>
+
+                                        <?php endif; ?>
+
+                                    </div>
+
+                                    <!-- LECTURER'S INSTRUCTIONS -->
+
+                                    <?php if (!empty($cat['instructions'])): ?>
+
+                                        <div class="instructions">
+
+                                            <strong>Lecturer's Instructions</strong>
+
+                                            <p><?= e($cat['instructions']) ?></p>
+
+                                        </div>
+
+                                    <?php endif; ?>
+
+                                    <!-- CAT ACTIONS -->
+
+                                    <div class="cat-actions">
+
+                                        <?php if ($isInProgress): ?>
+
+                                            <form method="POST" action="start_online_cat.php">
+
+                                                <input
+                                                    type="hidden"
+                                                    name="csrf_token"
+                                                    value="<?= e($csrfToken) ?>"
+                                                >
+
+                                                <input
+                                                    type="hidden"
+                                                    name="online_cat_id"
+                                                    value="<?= (int)$cat['id'] ?>"
+                                                >
+
+                                                <button type="submit" class="btn btn-gold">
+                                                    Continue CAT
+                                                </button>
+
+                                            </form>
+
+                                        <?php elseif ($canStart): ?>
+
+                                            <?php if ((int)$cat['question_count'] > 0): ?>
+
+                                                <form method="POST" action="start_online_cat.php">
+
+                                                    <input
+                                                        type="hidden"
+                                                        name="csrf_token"
+                                                        value="<?= e($csrfToken) ?>"
+                                                    >
+
+                                                    <input
+                                                        type="hidden"
+                                                        name="online_cat_id"
+                                                        value="<?= (int)$cat['id'] ?>"
+                                                    >
+
+                                                    <button type="submit" class="btn btn-primary">
+                                                        Start CAT
+                                                    </button>
+
+                                                </form>
+
+                                            <?php else: ?>
+
+                                                <button class="btn btn-disabled" disabled>
+                                                    Questions Not Available
+                                                </button>
+
+                                            <?php endif; ?>
+
+                                        <?php elseif ($isSubmitted): ?>
+
+                                            <button class="btn btn-disabled" disabled>
+                                                Awaiting Marking
+                                            </button>
+
+                                        <?php elseif ($isMarked): ?>
+
+                                            <a
+                                                href="online_cat_result.php?attempt_id=<?= (int)$cat['latest_attempt_id'] ?>"
+                                                class="btn btn-primary"
+                                            >
+                                                View Result
+                                            </a>
+
+                                            <span class="score">
+
+                                                <?= number_format((float)$cat['latest_marks_obtained'], 2) ?>
+
+                                                /
+
+                                                <?= number_format((float)$cat['total_marks'], 2) ?>
+
+                                                marks
+
+                                            </span>
+
+                                        <?php elseif ($availability['class'] === 'upcoming'): ?>
+
+                                            <button class="btn btn-disabled" disabled>
+                                                Not Yet Available
+                                            </button>
+
+                                        <?php else: ?>
+
+                                            <button class="btn btn-disabled" disabled>
+                                                CAT Closed
+                                            </button>
+
+                                        <?php endif; ?>
+
+                                    </div>
+
+                                </div>
+
+                            <?php endforeach; ?>
 
                         </div>
 
                     </div>
 
-                <?php endforeach; ?>
+                </details>
 
-            </div>
+            <?php endforeach; ?>
 
         <?php endif; ?>
 
@@ -1232,4 +1367,3 @@ body {
 
 </body>
 </html>
-```
